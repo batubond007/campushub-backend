@@ -65,7 +65,8 @@ class EventEditDeleteTest {
 	}
 
 	private Event event(String title, int startsInHours, int endsInHours) {
-		Instant now = Instant.now();
+		// Whole seconds, so the times sent back in a request match the stored ones exactly.
+		Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 		return events.save(new Event(title, "About " + title, "Library", now.plus(startsInHours, ChronoUnit.HOURS),
 				now.plus(endsInHours, ChronoUnit.HOURS), "ODTÜ Library", true, admin.getId(), now));
 	}
@@ -133,6 +134,27 @@ class EventEditDeleteTest {
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.fieldErrors.startTime").value("Start time must be in the future."))
 			.andExpect(jsonPath("$.fieldErrors.endTime").value("End time must be after the start time."));
+	}
+
+	@Test
+	void anEventThatHasStartedCanBeEditedIfItsStartTimeStaysTheSame() throws Exception {
+		Event event = event("Live Session", -1, 2);
+		Instant start = event.getStartTime();
+		Instant end = event.getEndTime().plus(1, ChronoUnit.HOURS);
+
+		edit(event.getId(), body("Live Session", start, end), adminToken).andExpect(status().isOk())
+			.andExpect(jsonPath("$.location").value("Hall B"))
+			.andExpect(jsonPath("$.endTime").value(end.toString()));
+	}
+
+	@Test
+	void anEventThatHasStartedCannotGetANewStartTimeInThePast() throws Exception {
+		Event event = event("Live Session", -1, 2);
+		Instant earlier = event.getStartTime().minus(30, ChronoUnit.MINUTES);
+
+		edit(event.getId(), body("Live Session", earlier, event.getEndTime()), adminToken)
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.fieldErrors.startTime").value("Start time must be in the future."));
 	}
 
 	@Test
