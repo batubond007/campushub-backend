@@ -71,8 +71,56 @@ public class EventService {
 	@PreAuthorize("hasRole('UNIVERSITY_ADMIN')")
 	public CampusEvent create(long userId, CreateEventRequest request) {
 		Instant now = clock.instant();
+		checkTimes(request, now, true);
+
+		User organizer = users.findById(userId).orElseThrow(Problems::unauthenticated);
+		Event event = events.save(new Event(request.title().trim(), request.description().trim(),
+				request.location().trim(), request.startTime(), request.endTime(), organizer.getFullName(), true,
+				organizer.getId(), now));
+		return CampusEvent.of(event);
+	}
+
+	/**
+	 * COD-129 / US-24: a University Admin edits an event. All fields are sent again and follow the same rules as
+	 * {@link #create}, except that an event that has already started keeps its start time without it having to be in
+	 * the future; the organizer stays the original one.
+	 *
+	 * @throws ApiException NOT_FOUND when there is no such event, EVENT_ENDED (409) when it is already over,
+	 * VALIDATION_FAILED for invalid times
+	 */
+	@Transactional
+	@PreAuthorize("hasRole('UNIVERSITY_ADMIN')")
+	public EventDetail update(long id, CreateEventRequest request) {
+		Instant now = clock.instant();
+		Event event = events.findById(id).orElseThrow(EventService::notFound);
+		if (event.hasEnded(now)) {
+			throw new ApiException(ErrorCode.EVENT_ENDED, "This event has already ended and can no longer be edited.");
+		}
+		// An event that has already started can still be edited (e.g. a typo or a room change) as long as its
+		// start time stays the same; a new start time must be in the future, like on create.
+		checkTimes(request, now, !request.startTime().equals(event.getStartTime()));
+
+		event.update(request.title().trim(), request.description().trim(), request.location().trim(),
+				request.startTime(), request.endTime());
+		return EventDetail.of(events.save(event), now);
+	}
+
+	/**
+	 * COD-129 / US-24: a University Admin deletes an event; it no longer appears in the list or opens.
+	 *
+	 * @throws ApiException NOT_FOUND when there is no such event
+	 */
+	@Transactional
+	@PreAuthorize("hasRole('UNIVERSITY_ADMIN')")
+	public void delete(long id) {
+		Event event = events.findById(id).orElseThrow(EventService::notFound);
+		events.delete(event);
+	}
+
+	/** The rules for start and end time, shared by create and edit (the other fields use Bean Validation). */
+	private static void checkTimes(CreateEventRequest request, Instant now, boolean startMustBeInFuture) {
 		Map<String, String> errors = new LinkedHashMap<>();
-		if (!request.startTime().isAfter(now)) {
+		if (startMustBeInFuture && !request.startTime().isAfter(now)) {
 			errors.put("startTime", "Start time must be in the future.");
 		}
 		if (!request.endTime().isAfter(request.startTime())) {
@@ -81,12 +129,6 @@ public class EventService {
 		if (!errors.isEmpty()) {
 			throw new ApiException(ErrorCode.VALIDATION_FAILED, "Please check the highlighted fields.", errors);
 		}
-
-		User organizer = users.findById(userId).orElseThrow(Problems::unauthenticated);
-		Event event = events.save(new Event(request.title().trim(), request.description().trim(),
-				request.location().trim(), request.startTime(), request.endTime(), organizer.getFullName(), true,
-				organizer.getId(), now));
-		return CampusEvent.of(event);
 	}
 
 }
