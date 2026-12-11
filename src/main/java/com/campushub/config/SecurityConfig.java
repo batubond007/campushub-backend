@@ -47,6 +47,11 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.POST, "/api/events").hasRole("UNIVERSITY_ADMIN")
 				.requestMatchers(HttpMethod.PUT, "/api/events/*").hasRole("UNIVERSITY_ADMIN")
 				.requestMatchers(HttpMethod.DELETE, "/api/events/*").hasRole("UNIVERSITY_ADMIN")
+				.requestMatchers(HttpMethod.POST, "/api/clubs").hasRole("UNIVERSITY_ADMIN")
+				.requestMatchers(HttpMethod.GET, "/api/clubs/manager-candidates").hasRole("UNIVERSITY_ADMIN")
+				.requestMatchers(HttpMethod.PUT, "/api/clubs/*/manager").hasRole("UNIVERSITY_ADMIN")
+				.requestMatchers(HttpMethod.PUT, "/api/clubs/*").hasRole("UNIVERSITY_ADMIN")
+				.requestMatchers(HttpMethod.DELETE, "/api/clubs/*").hasRole("UNIVERSITY_ADMIN")
 				.anyRequest().authenticated())
 			.oauth2ResourceServer((oauth2) -> oauth2
 				.jwt((jwt) -> jwt.jwtAuthenticationConverter(roleClaimConverter()))

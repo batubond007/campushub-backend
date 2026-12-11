@@ -61,6 +61,8 @@ class DemoData implements ApplicationRunner {
 			otps.seedForDemo(burak, "123456");
 		}
 		addUser("zeynep.demir@metu.edu.tr", "Zeynep Demir", Role.UNIVERSITY_ADMIN, AccountStatus.ACTIVE);
+		// COD-119: a second student, for trying "Create a club" (the assigned student becomes its Club Manager).
+		addUser("mert.aydin@metu.edu.tr", "Mert Aydın", Role.STUDENT, AccountStatus.ACTIVE);
 
 		if (events.findByEndTimeAfter(clock.instant(), PageRequest.of(0, 1)).isEmpty()) {
 			User admin = users.findByEmail("zeynep.demir@metu.edu.tr").orElseThrow();
