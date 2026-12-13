@@ -3,8 +3,11 @@ package com.campushub.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -19,7 +22,9 @@ import com.campushub.exception.ApiException;
 import com.campushub.exception.ErrorCode;
 import com.campushub.exception.Problems;
 import com.campushub.model.Event;
+import com.campushub.model.EventParticipant;
 import com.campushub.model.User;
+import com.campushub.repository.EventParticipantRepository;
 import com.campushub.repository.EventRepository;
 import com.campushub.repository.UserRepository;
 
@@ -30,21 +35,39 @@ public class EventService {
 
 	private final EventRepository events;
 
+	private final EventParticipantRepository participants;
+
 	private final UserRepository users;
 
 	private final Clock clock;
 
-	public EventService(EventRepository events, UserRepository users, Clock clock) {
+	public EventService(EventRepository events, EventParticipantRepository participants, UserRepository users,
+			Clock clock) {
 		this.events = events;
+		this.participants = participants;
 		this.users = users;
 		this.clock = clock;
 	}
 
-	/** Upcoming events (not ended yet), soonest first. A page past the end has no content (not an error). */
+	/**
+	 * Upcoming events (not ended yet), soonest first, each marked {@code attending} when this user has joined it.
+	 * A page past the end has no content (not an error).
+	 */
 	@Transactional(readOnly = true)
-	public PageResponse<CampusEvent> upcoming(int page, int size) {
+	public PageResponse<CampusEvent> upcoming(long userId, int page, int size) {
 		var result = events.findByEndTimeAfter(clock.instant(), PageRequest.of(page, size, SOONEST_FIRST));
-		return PageResponse.of(result, CampusEvent::of);
+		List<Long> ids = result.getContent().stream().map(Event::getId).toList();
+		Set<Long> joined = ids.isEmpty() ? Set.of() : participants.joinedAmong(userId, ids);
+		return PageResponse.of(result, (event) -> CampusEvent.of(event, joined.contains(event.getId())));
+	}
+
+	/** COD-15 / AC-06 "I'm Attending": the events this user has joined that have not ended yet, soonest first. */
+	@Transactional(readOnly = true)
+	public List<CampusEvent> attending(long userId) {
+		return participants.upcomingJoinedBy(userId, clock.instant())
+			.stream()
+			.map((event) -> CampusEvent.of(event, true))
+			.toList();
 	}
 
 	/**
@@ -53,14 +76,68 @@ public class EventService {
 	 * @throws ApiException NOT_FOUND when there is no such event
 	 */
 	@Transactional(readOnly = true)
-	public EventDetail detail(long id) {
-		return events.findById(id)
-			.map((event) -> EventDetail.of(event, clock.instant()))
-			.orElseThrow(EventService::notFound);
+	public EventDetail detail(long userId, long id) {
+		return detailOf(events.findById(id).orElseThrow(EventService::notFound), userId, clock.instant());
 	}
 
 	public static ApiException notFound() {
 		return Problems.notFound("This event could not be found. It may have been removed.");
+	}
+
+	/**
+	 * COD-15 / US-07: a student joins an event. Students and Club Managers may join; the role is also checked by
+	 * {@code @PreAuthorize}, so University Admins get 403.
+	 *
+	 * @throws ApiException NOT_FOUND when there is no such event, EVENT_ENDED (409) when it is already over (AC-05),
+	 * ALREADY_JOINED (409) when this student has already joined it (AC-03)
+	 */
+	@Transactional
+	@PreAuthorize("hasAnyRole('STUDENT', 'CLUB_MANAGER')")
+	public EventDetail join(long userId, long id) {
+		Instant now = clock.instant();
+		Event event = events.findById(id).orElseThrow(EventService::notFound);
+		if (event.hasEnded(now)) {
+			throw new ApiException(ErrorCode.EVENT_ENDED, "This event has already ended and can no longer be joined.");
+		}
+		if (participants.existsByEventIdAndUserId(id, userId)) {
+			throw alreadyJoined();
+		}
+		try {
+			participants.saveAndFlush(new EventParticipant(id, userId, now));
+		}
+		catch (DataIntegrityViolationException ex) {
+			// Two clicks at the same moment: the unique key lets only one of them in.
+			throw alreadyJoined();
+		}
+		return detailOf(event, userId, now);
+	}
+
+	/**
+	 * COD-15 / AC-04: a student cancels their participation. Cancelling when not joined changes nothing (so a
+	 * repeated click is harmless). An event that is already over keeps its participants.
+	 *
+	 * @throws ApiException NOT_FOUND when there is no such event, EVENT_ENDED (409) when it is already over
+	 */
+	@Transactional
+	@PreAuthorize("hasAnyRole('STUDENT', 'CLUB_MANAGER')")
+	public EventDetail cancelParticipation(long userId, long id) {
+		Instant now = clock.instant();
+		Event event = events.findById(id).orElseThrow(EventService::notFound);
+		if (event.hasEnded(now)) {
+			throw new ApiException(ErrorCode.EVENT_ENDED,
+					"This event has already ended, so your participation can no longer be cancelled.");
+		}
+		participants.deleteByEventIdAndUserId(id, userId);
+		return detailOf(event, userId, now);
+	}
+
+	private static ApiException alreadyJoined() {
+		return new ApiException(ErrorCode.ALREADY_JOINED, "You have already joined this event.");
+	}
+
+	private EventDetail detailOf(Event event, long userId, Instant now) {
+		return EventDetail.of(event, now, participants.existsByEventIdAndUserId(event.getId(), userId),
+				participants.countByEventId(event.getId()));
 	}
 
 	/**
@@ -77,7 +154,7 @@ public class EventService {
 		Event event = events.save(new Event(request.title().trim(), request.description().trim(),
 				request.location().trim(), request.startTime(), request.endTime(), organizer.getFullName(), true,
 				organizer.getId(), now));
-		return CampusEvent.of(event);
+		return CampusEvent.of(event, false);
 	}
 
 	/**
@@ -90,7 +167,7 @@ public class EventService {
 	 */
 	@Transactional
 	@PreAuthorize("hasRole('UNIVERSITY_ADMIN')")
-	public EventDetail update(long id, CreateEventRequest request) {
+	public EventDetail update(long userId, long id, CreateEventRequest request) {
 		Instant now = clock.instant();
 		Event event = events.findById(id).orElseThrow(EventService::notFound);
 		if (event.hasEnded(now)) {
@@ -102,11 +179,12 @@ public class EventService {
 
 		event.update(request.title().trim(), request.description().trim(), request.location().trim(),
 				request.startTime(), request.endTime());
-		return EventDetail.of(events.save(event), now);
+		return detailOf(events.save(event), userId, now);
 	}
 
 	/**
-	 * COD-129 / US-24: a University Admin deletes an event; it no longer appears in the list or opens.
+	 * COD-129 / US-24: a University Admin deletes an event; it no longer appears in the list or opens. Its
+	 * participations go with it (ON DELETE CASCADE in V6).
 	 *
 	 * @throws ApiException NOT_FOUND when there is no such event
 	 */
