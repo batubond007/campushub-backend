@@ -1,5 +1,7 @@
 package com.campushub.controller;
 
+import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -27,8 +29,7 @@ import com.campushub.service.EventService;
 
 /**
  * {@code /api/events}: every signed-in user can list events and open one; only University Admins create, edit and
- * delete them
- * (frontend README "Roles").
+ * delete them; Students and Club Managers join them (frontend README "Roles").
  */
 @RestController
 @RequestMapping("/api/events")
@@ -47,11 +48,17 @@ public class EventController {
 	 * Invalid values -> 400 VALIDATION_FAILED with fieldErrors.page / fieldErrors.size.
 	 */
 	@GetMapping
-	public PageResponse<CampusEvent> list(
+	public PageResponse<CampusEvent> list(@AuthenticationPrincipal Jwt jwt,
 			@RequestParam(defaultValue = "0") @Min(value = 0, message = "page must be a whole number, 0 or more.") int page,
 			@RequestParam(defaultValue = "10") @Min(value = 1, message = "size must be a whole number from 1 to 50.")
 			@Max(value = MAX_PAGE_SIZE, message = "size must be a whole number from 1 to 50.") int size) {
-		return events.upcoming(page, size);
+		return events.upcoming(CurrentUser.id(jwt), page, size);
+	}
+
+	/** COD-15 / AC-06 "I'm Attending": the signed-in user's joined events that have not ended, soonest first. */
+	@GetMapping("/attending")
+	public List<CampusEvent> attending(@AuthenticationPrincipal Jwt jwt) {
+		return events.attending(CurrentUser.id(jwt));
 	}
 
 	/**
@@ -59,8 +66,26 @@ public class EventController {
 	 * ({@code /api/events/abc}) cannot exist either, so it is a 404 too, not a 400.
 	 */
 	@GetMapping("/{id}")
-	public EventDetail detail(@PathVariable String id) {
-		return events.detail(eventId(id));
+	public EventDetail detail(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
+		return events.detail(CurrentUser.id(jwt), eventId(id));
+	}
+
+	/**
+	 * COD-15 / US-07: join an event (Students and Club Managers; 403 FORBIDDEN otherwise). Answers the event with
+	 * {@code attending = true}. Errors: 404 NOT_FOUND, 409 EVENT_ENDED, 409 ALREADY_JOINED.
+	 */
+	@PostMapping("/{id}/participation")
+	public EventDetail join(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
+		return events.join(CurrentUser.id(jwt), eventId(id));
+	}
+
+	/**
+	 * COD-15 / AC-04: cancel participation. Answers the event with {@code attending = false}; cancelling when not
+	 * joined is not an error. Errors: 404 NOT_FOUND, 409 EVENT_ENDED.
+	 */
+	@DeleteMapping("/{id}/participation")
+	public EventDetail cancelParticipation(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
+		return events.cancelParticipation(CurrentUser.id(jwt), eventId(id));
 	}
 
 	/** University Admins only (403 FORBIDDEN otherwise). Errors: VALIDATION_FAILED with fieldErrors. */
@@ -74,8 +99,9 @@ public class EventController {
 	 * Errors: 404 NOT_FOUND, 409 EVENT_ENDED when the event is already over, VALIDATION_FAILED with fieldErrors.
 	 */
 	@PutMapping("/{id}")
-	public EventDetail update(@PathVariable String id, @Valid @RequestBody CreateEventRequest request) {
-		return events.update(eventId(id), request);
+	public EventDetail update(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
+			@Valid @RequestBody CreateEventRequest request) {
+		return events.update(CurrentUser.id(jwt), eventId(id), request);
 	}
 
 	/** COD-129 / US-24: University Admins only (403 FORBIDDEN otherwise). 204 No Content; 404 NOT_FOUND. */
