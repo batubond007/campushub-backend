@@ -8,7 +8,8 @@ Spring Boot 4.1 (Java 21) REST API for the CampusHub frontend. Everything is und
 ./mvnw verify            # all tests (in-memory database)
 ```
 Demo accounts are created on start-up (password `Demo1234`): `ayse.yilmaz@metu.edu.tr` (student),
-`burak.celik@metu.edu.tr` (not verified yet), `zeynep.demir@metu.edu.tr` (University Admin).
+`burak.celik@metu.edu.tr` (not verified yet), `zeynep.demir@metu.edu.tr` (University Admin),
+`mert.aydin@metu.edu.tr` (student, to assign as a Club Manager when trying "Create a club").
 By default no e-mail is sent: verification codes are written to the log and `123456` always works
 (to send real e-mails see "E-mail").
 The frontend's `npm run dev` proxies `/api` to this server.
@@ -20,7 +21,7 @@ Classic layers, one package each (`src/main/java/com/campushub/`):
 
 | Package | What goes there | Examples |
 |---|---|---|
-| `controller` | HTTP endpoints only: read the request, call a service, return a DTO | `AuthController`, `SessionController`, `EventController`, `MeController` |
+| `controller` | HTTP endpoints only: read the request, call a service, return a DTO | `AuthController`, `SessionController`, `EventController`, `ClubController`, `MeController` |
 | `service` | Business rules and transactions | `RegistrationService`, `VerificationService`, `OtpService`, `SessionService`, `EventService` |
 | `repository` | Spring Data JPA repositories | `UserRepository`, `EventRepository`, `RefreshTokenRepository` |
 | `model` | JPA entities and enums (tables come from Flyway, `src/main/resources/db/migration`) | `User`, `Event`, `OtpCode`, `RefreshToken`, `Role`, `AccountStatus` |

@@ -94,6 +94,11 @@ public class User {
 		return role;
 	}
 
+	/** COD-119: a student becomes CLUB_MANAGER when a University Admin assigns them to a club. */
+	public void setRole(Role role) {
+		this.role = role;
+	}
+
 	public AccountStatus getStatus() {
 		return status;
 	}

@@ -1,24 +1,31 @@
 package com.campushub.controller;
 
+import java.util.List;
+
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.campushub.dto.ClubSummary;
 import com.campushub.dto.Profile;
 import com.campushub.exception.Problems;
 import com.campushub.model.AccountStatus;
 import com.campushub.repository.UserRepository;
 import com.campushub.security.CurrentUser;
+import com.campushub.service.ClubService;
 
-/** {@code GET /api/me}: the signed-in user's own profile (needs an access token). */
+/** {@code /api/me}: the signed-in user's own profile and clubs (needs an access token). */
 @RestController
 public class MeController {
 
 	private final UserRepository users;
 
-	public MeController(UserRepository users) {
+	private final ClubService clubs;
+
+	public MeController(UserRepository users, ClubService clubs) {
 		this.users = users;
+		this.clubs = clubs;
 	}
 
 	/** 401 UNAUTHENTICATED also when the account was removed or is no longer active. */
@@ -28,6 +35,12 @@ public class MeController {
 			.filter((user) -> user.getStatus() == AccountStatus.ACTIVE)
 			.map(Profile::of)
 			.orElseThrow(Problems::unauthenticated);
+	}
+
+	/** COD-119: the clubs the signed-in user manages as Club Manager; an empty list for everyone else. */
+	@GetMapping("/api/me/clubs")
+	public List<ClubSummary> myClubs(@AuthenticationPrincipal Jwt jwt) {
+		return clubs.managedBy(CurrentUser.id(jwt));
 	}
 
 }

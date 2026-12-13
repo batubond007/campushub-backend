@@ -35,7 +35,10 @@ public enum ErrorCode {
 	OTP_COOLDOWN(HttpStatus.TOO_MANY_REQUESTS),
 
 	// Campus events (COD-118, COD-14, COD-129)
-	EVENT_ENDED(HttpStatus.CONFLICT);
+	EVENT_ENDED(HttpStatus.CONFLICT),
+
+	// Clubs (COD-119)
+	CLUB_NAME_TAKEN(HttpStatus.CONFLICT);
 
 	private final HttpStatus status;
 
