@@ -55,6 +55,12 @@ public class RegistrationService {
 					+ ").";
 			throw new ApiException(ErrorCode.EMAIL_DOMAIN_NOT_ALLOWED, detail, Map.of("email", detail));
 		}
+		// COD-137: one account per student, so the student-number address of the same mailbox cannot sign up.
+		if (Emails.isStudentNumberAddress(email)) {
+			String detail = "Please sign up with your name.surname@" + Emails.domain(email)
+					+ " address instead of your student-number address.";
+			throw new ApiException(ErrorCode.EMAIL_STUDENT_NUMBER_NOT_ALLOWED, detail, Map.of("email", detail));
+		}
 
 		String fullName = request.fullName().trim();
 		String passwordHash = passwordEncoder.encode(request.password());
