@@ -93,7 +93,7 @@ class EventEditDeleteTest {
 
 	@Test
 	void adminEditsAnEventAndTheChangeIsSaved() throws Exception {
-		Event event = event("Workshop", 24, 26);
+		Event event = event("Workshop", 48, 50);
 		Instant start = inDays(3);
 
 		edit(event.getId(), body(" Renamed Workshop ", start, start.plus(2, ChronoUnit.HOURS)), adminToken)
@@ -105,7 +105,8 @@ class EventEditDeleteTest {
 			.andExpect(jsonPath("$.startTime").value(start.toString()))
 			// The organizer stays the original one.
 			.andExpect(jsonPath("$.organizerName").value("ODTÜ Library"))
-			.andExpect(jsonPath("$.ended").value(false));
+			.andExpect(jsonPath("$.ended").value(false))
+			.andExpect(jsonPath("$.editable").value(true));
 
 		mvc.perform(get("/api/events/" + event.getId()).header("Authorization", studentToken))
 			.andExpect(jsonPath("$.title").value("Renamed Workshop"));
@@ -123,7 +124,7 @@ class EventEditDeleteTest {
 
 	@Test
 	void editUsesTheSameFieldRulesAsCreate() throws Exception {
-		Event event = event("Workshop", 24, 26);
+		Event event = event("Workshop", 48, 50);
 		edit(event.getId(), "{\"title\": \"\", \"description\": \"x\"}", adminToken).andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
 			.andExpect(jsonPath("$.fieldErrors.title").value("Title is required."))
@@ -137,24 +138,17 @@ class EventEditDeleteTest {
 	}
 
 	@Test
-	void anEventThatHasStartedCanBeEditedIfItsStartTimeStaysTheSame() throws Exception {
-		Event event = event("Live Session", -1, 2);
-		Instant start = event.getStartTime();
-		Instant end = event.getEndTime().plus(1, ChronoUnit.HOURS);
-
-		edit(event.getId(), body("Live Session", start, end), adminToken).andExpect(status().isOk())
-			.andExpect(jsonPath("$.location").value("Hall B"))
-			.andExpect(jsonPath("$.endTime").value(end.toString()));
-	}
-
-	@Test
-	void anEventThatHasStartedCannotGetANewStartTimeInThePast() throws Exception {
-		Event event = event("Live Session", -1, 2);
-		Instant earlier = event.getStartTime().minus(30, ChronoUnit.MINUTES);
-
-		edit(event.getId(), body("Live Session", earlier, event.getEndTime()), adminToken)
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.fieldErrors.startTime").value("Start time must be in the future."));
+	void editingClosesTwentyFourHoursBeforeTheStart() throws Exception {
+		// COD-136: an event that starts in less than 24 hours, or has already started, cannot be edited.
+		for (int startsInHours : new int[] { 23, -1 }) {
+			Event event = event("Live Session", startsInHours, startsInHours + 3);
+			Instant start = inDays(3);
+			edit(event.getId(), body("Moved", start, start.plus(1, ChronoUnit.HOURS)), adminToken)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("EVENT_EDIT_CLOSED"))
+				.andExpect(jsonPath("$.detail").value("This event starts in less than 24 hours and can no longer be edited."));
+			assertThat(events.findById(event.getId()).orElseThrow().getTitle()).isEqualTo("Live Session");
+		}
 	}
 
 	@Test
