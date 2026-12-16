@@ -79,7 +79,12 @@ public class Club {
 		return manager;
 	}
 
-	/** COD-119: a University Admin edits the club's details. */
+	/** COD-16: true when this user is the club's Club Manager (compares ids, so the manager is not loaded). */
+	public boolean isManagedBy(long userId) {
+		return manager.getId() != null && manager.getId() == userId;
+	}
+
+	/** COD-119 / COD-16: a University Admin or the club's own Club Manager edits the club's details. */
 	public void update(String name, String description) {
 		this.name = name;
 		this.nameKey = key(name);
