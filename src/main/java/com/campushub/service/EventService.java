@@ -159,11 +159,11 @@ public class EventService {
 
 	/**
 	 * COD-129 / US-24: a University Admin edits an event. All fields are sent again and follow the same rules as
-	 * {@link #create}, except that an event that has already started keeps its start time without it having to be in
-	 * the future; the organizer stays the original one.
+	 * {@link #create}; the organizer stays the original one. COD-136: editing closes 24 hours before the event
+	 * starts ({@link Event#EDIT_CUTOFF}), so participants do not see a new time or place at the last minute.
 	 *
 	 * @throws ApiException NOT_FOUND when there is no such event, EVENT_ENDED (409) when it is already over,
-	 * VALIDATION_FAILED for invalid times
+	 * EVENT_EDIT_CLOSED (409) from 24 hours before the start, VALIDATION_FAILED for invalid times
 	 */
 	@Transactional
 	@PreAuthorize("hasRole('UNIVERSITY_ADMIN')")
@@ -173,8 +173,11 @@ public class EventService {
 		if (event.hasEnded(now)) {
 			throw new ApiException(ErrorCode.EVENT_ENDED, "This event has already ended and can no longer be edited.");
 		}
-		// An event that has already started can still be edited (e.g. a typo or a room change) as long as its
-		// start time stays the same; a new start time must be in the future, like on create.
+		if (!event.canBeEdited(now)) {
+			throw new ApiException(ErrorCode.EVENT_EDIT_CLOSED,
+					"This event starts in less than 24 hours and can no longer be edited.");
+		}
+		// A new start time must be in the future, like on create; an unchanged one is at least 24 hours away.
 		checkTimes(request, now, !request.startTime().equals(event.getStartTime()));
 
 		event.update(request.title().trim(), request.description().trim(), request.location().trim(),
