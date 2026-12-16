@@ -50,7 +50,12 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.POST, "/api/clubs").hasRole("UNIVERSITY_ADMIN")
 				.requestMatchers(HttpMethod.GET, "/api/clubs/manager-candidates").hasRole("UNIVERSITY_ADMIN")
 				.requestMatchers(HttpMethod.PUT, "/api/clubs/*/manager").hasRole("UNIVERSITY_ADMIN")
-				.requestMatchers(HttpMethod.PUT, "/api/clubs/*").hasRole("UNIVERSITY_ADMIN")
+				// COD-16: the club's own Club Manager may edit it too; ClubService checks that it is their club.
+				.requestMatchers(HttpMethod.PUT, "/api/clubs/*").hasAnyRole("UNIVERSITY_ADMIN", "CLUB_MANAGER")
+				// COD-16: announcements are written by Club Managers; ClubAnnouncementService checks the club.
+				.requestMatchers(HttpMethod.POST, "/api/clubs/*/announcements").hasRole("CLUB_MANAGER")
+				.requestMatchers(HttpMethod.PUT, "/api/clubs/*/announcements/*").hasRole("CLUB_MANAGER")
+				.requestMatchers(HttpMethod.DELETE, "/api/clubs/*/announcements/*").hasRole("CLUB_MANAGER")
 				.requestMatchers(HttpMethod.DELETE, "/api/clubs/*").hasRole("UNIVERSITY_ADMIN")
 				.anyRequest().authenticated())
 			.oauth2ResourceServer((oauth2) -> oauth2

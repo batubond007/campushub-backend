@@ -130,15 +130,22 @@ public class ClubService {
 	}
 
 	/**
-	 * COD-119: a University Admin edits a club's name and description (the Club Manager stays).
+	 * COD-119 / COD-16 (US-08 AC-01): a University Admin, or the club's own Club Manager, edits the club's name and
+	 * description (the Club Manager stays). The manager of another club gets 403 like everyone else.
 	 *
-	 * @throws ApiException NOT_FOUND when there is no such club, CLUB_NAME_TAKEN (409) when another club has this
-	 * name (ignoring case)
+	 * @throws ApiException NOT_FOUND when there is no such club, FORBIDDEN when a Club Manager edits a club they do
+	 * not manage, CLUB_NAME_TAKEN (409) when another club has this name (ignoring case)
 	 */
 	@Transactional
-	@PreAuthorize("hasRole('UNIVERSITY_ADMIN')")
-	public ClubSummary update(long id, UpdateClubRequest request) {
+	@PreAuthorize("hasAnyRole('UNIVERSITY_ADMIN', 'CLUB_MANAGER')")
+	public ClubSummary update(long userId, long id, UpdateClubRequest request) {
 		Club club = clubs.findById(id).orElseThrow(ClubService::notFound);
+		// The role is read from the database, not the access token: a manager who has just been replaced keeps
+		// CLUB_MANAGER in their token for up to 15 minutes, but no longer manages this club.
+		boolean admin = users.findById(userId).map((user) -> user.getRole() == Role.UNIVERSITY_ADMIN).orElse(false);
+		if (!admin && !club.isManagedBy(userId)) {
+			throw Problems.forbidden();
+		}
 		String name = request.name().trim();
 		if (clubs.existsByNameKeyAndIdNot(Club.key(name), id)) {
 			throw nameTaken();
