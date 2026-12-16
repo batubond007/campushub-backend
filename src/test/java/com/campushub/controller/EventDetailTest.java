@@ -82,6 +82,17 @@ class EventDetailTest {
 	}
 
 	@Test
+	void saysWhetherTheEventCanStillBeEdited() throws Exception {
+		// COD-136: editable until 24 hours before the start.
+		Event later = event("Career Fair", 48, 50);
+		Event soon = event("Workshop", 23, 25);
+		mvc.perform(get("/api/events/" + later.getId()).header("Authorization", token))
+			.andExpect(jsonPath("$.editable").value(true));
+		mvc.perform(get("/api/events/" + soon.getId()).header("Authorization", token))
+			.andExpect(jsonPath("$.editable").value(false));
+	}
+
+	@Test
 	void unknownOrNonNumericIdIsNotFound() throws Exception {
 		for (String id : new String[] { "999999", "abc" }) {
 			mvc.perform(get("/api/events/" + id).header("Authorization", token))

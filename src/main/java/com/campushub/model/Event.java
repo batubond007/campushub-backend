@@ -1,5 +1,6 @@
 package com.campushub.model;
 
+import java.time.Duration;
 import java.time.Instant;
 
 import jakarta.persistence.Column;
@@ -13,6 +14,9 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "events")
 public class Event {
+
+	/** COD-136: editing closes this long before the start, so participants do not see last-minute changes. */
+	public static final Duration EDIT_CUTOFF = Duration.ofHours(24);
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -73,6 +77,11 @@ public class Event {
 	/** True once the event is over (same rule as {@code EventDetail.ended}). */
 	public boolean hasEnded(Instant now) {
 		return !now.isBefore(endTime);
+	}
+
+	/** COD-136: true until 24 hours before the start (same rule as {@code EventDetail.editable}). */
+	public boolean canBeEdited(Instant now) {
+		return now.isBefore(startTime.minus(EDIT_CUTOFF));
 	}
 
 	public Long getId() {
