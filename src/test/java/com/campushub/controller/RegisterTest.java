@@ -100,6 +100,25 @@ class RegisterTest {
 	}
 
 	@Test
+	void studentNumberAddressIsRefused() throws Exception {
+		// COD-137 AC-01/AC-02: e + six digits is the student-number address of the same mailbox.
+		register("Test User", "E123456@METU.edu.tr", "Demo1234")
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("EMAIL_STUDENT_NUMBER_NOT_ALLOWED"))
+			.andExpect(jsonPath("$.fieldErrors.email").value(
+					"Please sign up with your name.surname@metu.edu.tr address instead of your student-number address."));
+		assertThat(users.findByEmail("e123456@metu.edu.tr")).isEmpty();
+	}
+
+	@Test
+	void otherAddressesWithDigitsCanSignUp() throws Exception {
+		// COD-137 AC-03: only the student-number format is blocked.
+		for (String email : new String[] { "ayse.yilmaz2@metu.edu.tr", "e12345@metu.edu.tr" }) {
+			register("Test User", email, "Demo1234").andExpect(status().isOk());
+		}
+	}
+
+	@Test
 	void verifiedAccountCannotSignUpAgain() throws Exception {
 		users.save(new User("taken@metu.edu.tr", "x", "Taken", Role.STUDENT, AccountStatus.ACTIVE,
 				java.time.Instant.now()));
