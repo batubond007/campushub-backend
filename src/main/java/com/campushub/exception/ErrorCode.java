@@ -34,8 +34,9 @@ public enum ErrorCode {
 	OTP_TOO_MANY_ATTEMPTS(HttpStatus.BAD_REQUEST),
 	OTP_COOLDOWN(HttpStatus.TOO_MANY_REQUESTS),
 
-	// Campus events (COD-118, COD-14, COD-129)
+	// Campus events (COD-118, COD-14, COD-129, COD-136)
 	EVENT_ENDED(HttpStatus.CONFLICT),
+	EVENT_EDIT_CLOSED(HttpStatus.CONFLICT),
 
 	// Clubs (COD-119)
 	CLUB_NAME_TAKEN(HttpStatus.CONFLICT),
