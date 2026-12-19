@@ -18,6 +18,9 @@ public class Event {
 	/** COD-136: editing closes this long before the start, so participants do not see last-minute changes. */
 	public static final Duration EDIT_CUTOFF = Duration.ofHours(24);
 
+	/** COD-15: joining closes this long before the start (cancelling stays open until the start). */
+	public static final Duration JOIN_CUTOFF = Duration.ofHours(12);
+
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
@@ -82,6 +85,11 @@ public class Event {
 	/** COD-136: true until 24 hours before the start (same rule as {@code EventDetail.editable}). */
 	public boolean canBeEdited(Instant now) {
 		return now.isBefore(startTime.minus(EDIT_CUTOFF));
+	}
+
+	/** COD-15: true until 12 hours before the start (same rule as {@code EventDetail.joinable}). */
+	public boolean canBeJoined(Instant now) {
+		return now.isBefore(startTime.minus(JOIN_CUTOFF));
 	}
 
 	public Long getId() {

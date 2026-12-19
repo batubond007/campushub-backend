@@ -1,6 +1,7 @@
 package com.campushub.service;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,6 +34,9 @@ public class EventService {
 
 	private static final Sort SOONEST_FIRST = Sort.by("startTime").ascending().and(Sort.by("id").ascending());
 
+	/** COD-15: the events page also shows events that ended this recently. */
+	public static final Duration PAST_EVENTS_WINDOW = Duration.ofDays(5);
+
 	private final EventRepository events;
 
 	private final EventParticipantRepository participants;
@@ -59,6 +63,20 @@ public class EventService {
 		List<Long> ids = result.getContent().stream().map(Event::getId).toList();
 		Set<Long> joined = ids.isEmpty() ? Set.of() : participants.joinedAmong(userId, ids);
 		return PageResponse.of(result, (event) -> CampusEvent.of(event, joined.contains(event.getId())));
+	}
+
+	/**
+	 * COD-15: events that ended in the last 5 days ({@link #PAST_EVENTS_WINDOW}), newest first, each marked
+	 * {@code attending} when this user had joined it.
+	 */
+	@Transactional(readOnly = true)
+	public List<CampusEvent> recentlyEnded(long userId) {
+		Instant now = clock.instant();
+		List<Event> ended = events
+			.findByEndTimeGreaterThanAndEndTimeLessThanEqualOrderByStartTimeDescIdDesc(now.minus(PAST_EVENTS_WINDOW), now);
+		List<Long> ids = ended.stream().map(Event::getId).toList();
+		Set<Long> joined = ids.isEmpty() ? Set.of() : participants.joinedAmong(userId, ids);
+		return ended.stream().map((event) -> CampusEvent.of(event, joined.contains(event.getId()))).toList();
 	}
 
 	/** COD-15 / AC-06 "I'm Attending": the events this user has joined that have not ended yet, soonest first. */
@@ -89,7 +107,8 @@ public class EventService {
 	 * {@code @PreAuthorize}, so University Admins get 403.
 	 *
 	 * @throws ApiException NOT_FOUND when there is no such event, EVENT_ENDED (409) when it is already over (AC-05),
-	 * ALREADY_JOINED (409) when this student has already joined it (AC-03)
+	 * EVENT_JOIN_CLOSED (409) from 12 hours before the start ({@link Event#JOIN_CUTOFF}), ALREADY_JOINED (409) when
+	 * this student has already joined it (AC-03)
 	 */
 	@Transactional
 	@PreAuthorize("hasAnyRole('STUDENT', 'CLUB_MANAGER')")
@@ -101,6 +120,10 @@ public class EventService {
 		}
 		if (participants.existsByEventIdAndUserId(id, userId)) {
 			throw alreadyJoined();
+		}
+		if (!event.canBeJoined(now)) {
+			throw new ApiException(ErrorCode.EVENT_JOIN_CLOSED,
+					"Joining closes 12 hours before the event starts, so this event can no longer be joined.");
 		}
 		try {
 			participants.saveAndFlush(new EventParticipant(id, userId, now));

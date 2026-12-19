@@ -55,6 +55,12 @@ public class EventController {
 		return events.upcoming(CurrentUser.id(jwt), page, size);
 	}
 
+	/** COD-15: events that ended in the last 5 days, newest first (the "Past events" section). */
+	@GetMapping("/past")
+	public List<CampusEvent> past(@AuthenticationPrincipal Jwt jwt) {
+		return events.recentlyEnded(CurrentUser.id(jwt));
+	}
+
 	/** COD-15 / AC-06 "I'm Attending": the signed-in user's joined events that have not ended, soonest first. */
 	@GetMapping("/attending")
 	public List<CampusEvent> attending(@AuthenticationPrincipal Jwt jwt) {
@@ -72,7 +78,8 @@ public class EventController {
 
 	/**
 	 * COD-15 / US-07: join an event (Students and Club Managers; 403 FORBIDDEN otherwise). Answers the event with
-	 * {@code attending = true}. Errors: 404 NOT_FOUND, 409 EVENT_ENDED, 409 ALREADY_JOINED.
+	 * {@code attending = true}. Errors: 404 NOT_FOUND, 409 EVENT_ENDED, 409 EVENT_JOIN_CLOSED (from 12 hours before
+	 * the start), 409 ALREADY_JOINED.
 	 */
 	@PostMapping("/{id}/participation")
 	public EventDetail join(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {

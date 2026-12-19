@@ -43,7 +43,8 @@ public enum ErrorCode {
 	CLUB_NAME_TAKEN(HttpStatus.CONFLICT),
 
 	// Joining events (COD-15)
-	ALREADY_JOINED(HttpStatus.CONFLICT);
+	ALREADY_JOINED(HttpStatus.CONFLICT),
+	EVENT_JOIN_CLOSED(HttpStatus.CONFLICT);
 
 	private final HttpStatus status;
 

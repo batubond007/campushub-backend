@@ -53,6 +53,8 @@ class EventParticipationTest {
 
 	private String studentToken;
 
+	private User student;
+
 	private String otherStudentToken;
 
 	private String managerToken;
@@ -65,7 +67,8 @@ class EventParticipationTest {
 		events.deleteAll();
 		admin = user("join-admin@metu.edu.tr", "Admin", Role.UNIVERSITY_ADMIN);
 		adminToken = token(admin);
-		studentToken = token(user("join-student@metu.edu.tr", "Ayşe", Role.STUDENT));
+		student = user("join-student@metu.edu.tr", "Ayşe", Role.STUDENT);
+		studentToken = token(student);
 		otherStudentToken = token(user("join-other@metu.edu.tr", "Mert", Role.STUDENT));
 		managerToken = token(user("join-manager@metu.edu.tr", "Burak", Role.CLUB_MANAGER));
 	}
@@ -154,11 +157,52 @@ class EventParticipationTest {
 	}
 
 	@Test
-	void anEventInProgressCanStillBeJoined() throws Exception {
-		Event running = event("Hackathon", -2, 20);
-		mvc.perform(post(participation(running)).header("Authorization", studentToken))
+	void joiningClosesTwelveHoursBeforeTheStart() throws Exception {
+		Event open = event("Career Fair", 13, 15);
+		mvc.perform(get("/api/events/" + open.getId()).header("Authorization", studentToken))
+			.andExpect(jsonPath("$.joinable").value(true));
+		mvc.perform(post(participation(open)).header("Authorization", studentToken)).andExpect(status().isOk());
+
+		for (Event closed : new Event[] { event("Workshop", 11, 13), event("Hackathon", -2, 20) }) {
+			mvc.perform(get("/api/events/" + closed.getId()).header("Authorization", studentToken))
+				.andExpect(jsonPath("$.joinable").value(false))
+				.andExpect(jsonPath("$.ended").value(false));
+			mvc.perform(post(participation(closed)).header("Authorization", studentToken))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("EVENT_JOIN_CLOSED"))
+				.andExpect(jsonPath("$.detail")
+					.value("Joining closes 12 hours before the event starts, so this event can no longer be joined."));
+		}
+	}
+
+	@Test
+	void participationCanStillBeCancelledInTheLastTwelveHours() throws Exception {
+		Event event = event("Workshop", 11, 13);
+		participants.save(new EventParticipant(event.getId(), student.getId(), Instant.now()));
+		mvc.perform(post(participation(event)).header("Authorization", studentToken))
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("ALREADY_JOINED"));
+		mvc.perform(delete(participation(event)).header("Authorization", studentToken))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.attending").value(true));
+			.andExpect(jsonPath("$.attending").value(false));
+	}
+
+	@Test
+	void pastListsEventsThatEndedInTheLastFiveDaysNewestFirst() throws Exception {
+		Event yesterday = event("Yesterday's Talk", -26, -24);
+		event("Last Week's Fair", -24 * 7, -24 * 7 + 3);
+		event("Tomorrow's Workshop", 24, 26);
+		Event fourDaysAgo = event("Orientation Day", -24 * 4 - 3, -24 * 4);
+		participants.save(new EventParticipant(fourDaysAgo.getId(), student.getId(), Instant.now()));
+
+		mvc.perform(get("/api/events/past").header("Authorization", studentToken))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$", hasSize(2)))
+			.andExpect(jsonPath("$[0].id").value(yesterday.getId()))
+			.andExpect(jsonPath("$[0].attending").value(false))
+			.andExpect(jsonPath("$[1].title").value("Orientation Day"))
+			.andExpect(jsonPath("$[1].attending").value(true));
+		mvc.perform(get("/api/events/past")).andExpect(status().isUnauthorized());
 	}
 
 	@Test
@@ -190,8 +234,7 @@ class EventParticipationTest {
 
 		// An event the student joined that has since ended does not show under "I'm Attending".
 		Event wasJoined = event("Past Talk", -10, -2);
-		participants.save(new EventParticipant(wasJoined.getId(),
-				users.findByEmail("join-student@metu.edu.tr").orElseThrow().getId(), Instant.now()));
+		participants.save(new EventParticipant(wasJoined.getId(), student.getId(), Instant.now()));
 
 		mvc.perform(get("/api/events/attending").header("Authorization", studentToken))
 			.andExpect(status().isOk())
