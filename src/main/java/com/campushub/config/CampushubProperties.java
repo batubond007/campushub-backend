@@ -15,7 +15,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  */
 @ConfigurationProperties("campushub")
 public record CampushubProperties(@DefaultValue Jwt jwt, @DefaultValue("metu.edu.tr") List<String> allowedDomains,
-		@DefaultValue Otp otp, @DefaultValue Mail mail, @DefaultValue DemoData demoData, @DefaultValue Auth auth) {
+		@DefaultValue Otp otp, @DefaultValue Mail mail, @DefaultValue DemoData demoData, @DefaultValue Auth auth,
+		@DefaultValue TestTools testTools) {
 
 	/**
 	 * Sessions (US-03): a short-lived access token in the response body, and a long-lived refresh token in an
@@ -73,6 +74,22 @@ public record CampushubProperties(@DefaultValue Jwt jwt, @DefaultValue("metu.edu
 
 	/** @param enabled create the ready-made demo accounts (and later demo events) on start-up */
 	public record DemoData(@DefaultValue("false") boolean enabled) {
+	}
+
+	/**
+	 * Test tools ({@code /api/test/**}): delete test accounts without touching the database by hand.
+	 *
+	 * @param key the secret every request sends in the {@code X-Test-Key} header. Empty (the default) turns the test
+	 * tools off: then {@code /api/test/**} answers 404. A key shorter than {@link #MIN_KEY_LENGTH} also keeps them off.
+	 */
+	public record TestTools(@Nullable String key) {
+
+		public static final int MIN_KEY_LENGTH = 16;
+
+		public boolean enabled() {
+			return key != null && key.length() >= MIN_KEY_LENGTH;
+		}
+
 	}
 
 }

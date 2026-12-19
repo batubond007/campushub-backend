@@ -63,6 +63,7 @@ which the deploy workflow (`.github/workflows/deploy.yml`) keeps up to date. Not
 | `CAMPUSHUB_MAIL_USERNAME` | empty | From the GitHub variable `CAMPUSHUB_MAIL_USERNAME`: the Brevo SMTP login (`xxxx@smtp-brevo.com`). |
 | `CAMPUSHUB_MAIL_FROM` | empty | From the GitHub variable `CAMPUSHUB_MAIL_FROM`: a sender address verified in Brevo. |
 | `CAMPUSHUB_MAIL_PASSWORD` | empty | Brevo SMTP key, read **on the instance** from the SSM parameter named in `CAMPUSHUB_MAIL_PASSWORD_PARAMETER`. |
+| `CAMPUSHUB_TEST_TOOLS_KEY` | empty | Turns on the test tools (see "Test tools"); read **on the instance** from the SSM parameter named in `CAMPUSHUB_TEST_TOOLS_KEY_PARAMETER`. No parameter = off. |
 
 To rotate the JWT secret (logs everyone out): delete its line from `app.env` and deploy again.
 
@@ -84,6 +85,30 @@ student can just try again.
 
 Locally, set the same `CAMPUSHUB_MAIL_*` environment variables (with `CAMPUSHUB_MAIL_PASSWORD=<key>` directly)
 and `CAMPUSHUB_OTP_FIXED_CODE=` (empty) before `./mvnw spring-boot:run`.
+
+## Test tools
+`/api/test/student-accounts` and `/api/test/delete-user-by-email` delete test accounts, e.g. from Postman, so nobody has to edit the database by hand.
+**Off by default:** while `CAMPUSHUB_TEST_TOOLS_KEY` is empty these URLs answer 404. When on, every request sends
+the key in the `X-Test-Key` header (wrong or missing key: 403). No log-in is needed.
+
+| Request | What it does |
+|---|---|
+| `GET /api/test/student-accounts` | Lists the accounts with a student-number address (`e` + six digits, e.g. `e123456@metu.edu.tr`). Run this first. |
+| `DELETE /api/test/student-accounts` | Deletes all of them. Answers `{ "deleted": [...], "skipped": [{ "email", "reason" }] }`. |
+| `DELETE /api/test/delete-user-by-email?email=<e-mail>` | Deletes one account. 404 when there is none. |
+
+Deleting an account also removes its sessions, verification code and event participations. These are **never
+deleted** (400, or listed under `skipped`): University Admin and System Admin accounts, a Club Manager (change the
+club's manager or delete the club first) and an account that created events. Every deletion is logged
+(`Test tools: deleted account ...`). It cannot be undone, so on the server take a backup first.
+
+Turning it on on the server:
+1. Systems Manager → Parameter Store → create `/campushub/test-tools-key`, type **SecureString**, value = a long
+   random key (at least 16 characters, e.g. `openssl rand -hex 24`). Share it only inside the team.
+2. Allow the EC2 instance role `ssm:GetParameter` on it (like the DB password, see "Database").
+3. GitHub variable `CAMPUSHUB_TEST_TOOLS_KEY_PARAMETER=/campushub/test-tools-key`, then deploy again.
+
+To turn it off again, delete the variable and deploy.
 
 ## Database
 Default: H2 in a file on the instance. The schema comes from Flyway migrations written in PostgreSQL-compatible

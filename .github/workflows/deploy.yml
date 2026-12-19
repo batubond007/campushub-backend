@@ -35,6 +35,9 @@ env:
   MAIL_USERNAME: ${{ vars.CAMPUSHUB_MAIL_USERNAME }}
   MAIL_FROM: ${{ vars.CAMPUSHUB_MAIL_FROM }}
   MAIL_PASSWORD_PARAMETER: ${{ vars.CAMPUSHUB_MAIL_PASSWORD_PARAMETER }}
+  # Test tools (/api/test/**, delete test accounts), see README "Test tools". Off unless
+  # CAMPUSHUB_TEST_TOOLS_KEY_PARAMETER names an SSM SecureString holding the key (read by the instance).
+  TEST_TOOLS_KEY_PARAMETER: ${{ vars.CAMPUSHUB_TEST_TOOLS_KEY_PARAMETER }}
 
 jobs:
   deploy:
@@ -82,6 +85,9 @@ jobs:
               || fail CAMPUSHUB_MAIL_PASSWORD_PARAMETER "must be an SSM parameter name like /campushub/mail-password"
           fi
 
+          [[ -z "$TEST_TOOLS_KEY_PARAMETER" || "$TEST_TOOLS_KEY_PARAMETER" =~ ^/?[A-Za-z0-9_./-]+$ ]] \
+            || fail CAMPUSHUB_TEST_TOOLS_KEY_PARAMETER "must be an SSM parameter name like /campushub/test-tools-key"
+
           # Script executed on the instance as root.
           cat > remote.sh <<EOF
           set -eu
@@ -122,6 +128,14 @@ jobs:
             KEY=\$(aws ssm get-parameter --name '$MAIL_PASSWORD_PARAMETER' --with-decryption \
               --region '$AWS_REGION' --query Parameter.Value --output text)
             printf 'CAMPUSHUB_MAIL_PASSWORD="%s"\n' "\$(printf '%s' "\$KEY" | sed 's/[\\\\"]/\\\\&/g')" >> "\$ENV"
+          fi
+
+          # Test tools: the key is read here, on the instance, from SSM. No parameter -> no key -> tools off.
+          sed -i '/^CAMPUSHUB_TEST_TOOLS_KEY=/d' "\$ENV"
+          if [ -n '$TEST_TOOLS_KEY_PARAMETER' ]; then
+            TK=\$(aws ssm get-parameter --name '$TEST_TOOLS_KEY_PARAMETER' --with-decryption \
+              --region '$AWS_REGION' --query Parameter.Value --output text)
+            printf 'CAMPUSHUB_TEST_TOOLS_KEY="%s"\n' "\$(printf '%s' "\$TK" | sed 's/[\\\\"]/\\\\&/g')" >> "\$ENV"
           fi
 
           # H2 database file; survives deploys (only app.jar is replaced). Harmless when using RDS.

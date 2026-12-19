@@ -38,7 +38,7 @@ class MailOtpSenderTest {
 
 	private static CampushubProperties properties(String from) {
 		return new CampushubProperties(null, List.of("metu.edu.tr"), null,
-				new CampushubProperties.Mail(true, from, "CampusHub"), null, null);
+				new CampushubProperties.Mail(true, from, "CampusHub"), null, null, null);
 	}
 
 	@Test

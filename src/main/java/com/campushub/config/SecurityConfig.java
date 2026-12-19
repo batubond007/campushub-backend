@@ -43,6 +43,8 @@ public class SecurityConfig {
 			.sessionManagement((session) -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests((requests) -> requests
 				.requestMatchers("/api/auth/**", "/api/hello", "/actuator/health", "/error").permitAll()
+				// Test tools: no session needed (e.g. Postman); TestToolsController checks the X-Test-Key header itself.
+				.requestMatchers("/api/test/student-accounts", "/api/test/delete-user-by-email").permitAll()
 				// Checked here (before the body is read and validated) and again with @PreAuthorize in EventService.
 				.requestMatchers(HttpMethod.POST, "/api/events").hasRole("UNIVERSITY_ADMIN")
 				.requestMatchers(HttpMethod.PUT, "/api/events/*").hasRole("UNIVERSITY_ADMIN")
