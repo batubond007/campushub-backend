@@ -62,6 +62,8 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.PUT, "/api/clubs/*/announcements/*").hasRole("CLUB_MANAGER")
 				.requestMatchers(HttpMethod.DELETE, "/api/clubs/*/announcements/*").hasRole("CLUB_MANAGER")
 				.requestMatchers(HttpMethod.DELETE, "/api/clubs/*").hasRole("UNIVERSITY_ADMIN")
+				// COD-13 (US-05): user and role management; checked again with @PreAuthorize in UserManagementService.
+				.requestMatchers("/api/users", "/api/users/**").hasRole("SYSTEM_ADMIN")
 				.anyRequest().authenticated())
 			.oauth2ResourceServer((oauth2) -> oauth2
 				.jwt((jwt) -> jwt.jwtAuthenticationConverter(roleClaimConverter()))
