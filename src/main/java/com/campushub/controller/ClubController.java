@@ -23,12 +23,15 @@ import jakarta.validation.constraints.Min;
 import com.campushub.dto.ChangeManagerRequest;
 import com.campushub.dto.ClubDetail;
 import com.campushub.dto.ClubSummary;
+import com.campushub.dto.CreateClubEventRequest;
 import com.campushub.dto.CreateClubRequest;
+import com.campushub.dto.EventDetail;
 import com.campushub.dto.ManagerCandidate;
 import com.campushub.dto.PageResponse;
 import com.campushub.dto.UpdateClubRequest;
 import com.campushub.security.CurrentUser;
 import com.campushub.service.ClubService;
+import com.campushub.service.EventService;
 
 /**
  * {@code /api/clubs}: every signed-in user can list clubs and open one; only University Admins create and delete them
@@ -41,8 +44,11 @@ public class ClubController {
 
 	private final ClubService clubs;
 
-	public ClubController(ClubService clubs) {
+	private final EventService events;
+
+	public ClubController(ClubService clubs, EventService events) {
 		this.clubs = clubs;
+		this.events = events;
 	}
 
 	/** Same paging as {@code GET /api/events}: {@code page} from 0, {@code size} 1–50 (defaults 0 and 20). */
@@ -108,6 +114,18 @@ public class ClubController {
 	public ClubSummary update(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
 			@Valid @RequestBody UpdateClubRequest request) {
 		return clubs.update(CurrentUser.id(jwt), clubId(id), request);
+	}
+
+	/**
+	 * COD-17 / US-09: the club's own Club Manager creates a club event with a participation quota (403 FORBIDDEN
+	 * for everyone else, also for the manager of another club). Answers the new event with {@code capacity} and
+	 * {@code placesLeft}; it then opens at {@code /api/events/{id}} like every event. Errors: 404 NOT_FOUND,
+	 * VALIDATION_FAILED with fieldErrors (also {@code capacity}).
+	 */
+	@PostMapping("/{id}/events")
+	public EventDetail createEvent(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
+			@Valid @RequestBody CreateClubEventRequest request) {
+		return events.createForClub(CurrentUser.id(jwt), clubId(id), request);
 	}
 
 	/** COD-119: University Admins only (403 FORBIDDEN otherwise). 204 No Content; 404 NOT_FOUND. */

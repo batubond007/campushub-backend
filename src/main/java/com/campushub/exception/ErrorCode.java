@@ -38,6 +38,8 @@ public enum ErrorCode {
 	// Campus events (COD-118, COD-14, COD-129, COD-136)
 	EVENT_ENDED(HttpStatus.CONFLICT),
 	EVENT_EDIT_CLOSED(HttpStatus.CONFLICT),
+	// COD-17: the participation quota of a club event is reached
+	EVENT_FULL(HttpStatus.CONFLICT),
 
 	// Clubs (COD-119)
 	CLUB_NAME_TAKEN(HttpStatus.CONFLICT),
