@@ -61,6 +61,8 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.POST, "/api/clubs/*/announcements").hasRole("CLUB_MANAGER")
 				.requestMatchers(HttpMethod.PUT, "/api/clubs/*/announcements/*").hasRole("CLUB_MANAGER")
 				.requestMatchers(HttpMethod.DELETE, "/api/clubs/*/announcements/*").hasRole("CLUB_MANAGER")
+				// COD-17: club events are created by Club Managers; EventService checks that it is their club.
+				.requestMatchers(HttpMethod.POST, "/api/clubs/*/events").hasRole("CLUB_MANAGER")
 				.requestMatchers(HttpMethod.DELETE, "/api/clubs/*").hasRole("UNIVERSITY_ADMIN")
 				// COD-13 (US-05): user and role management; checked again with @PreAuthorize in UserManagementService.
 				.requestMatchers("/api/users", "/api/users/**").hasRole("SYSTEM_ADMIN")
