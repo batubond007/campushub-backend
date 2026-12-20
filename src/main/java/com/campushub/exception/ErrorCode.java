@@ -46,6 +46,7 @@ public enum ErrorCode {
 
 	// Joining events (COD-15)
 	ALREADY_JOINED(HttpStatus.CONFLICT),
+	EVENT_JOIN_CLOSED(HttpStatus.CONFLICT),
 
 	// User and role management (COD-13 / US-05)
 	CANNOT_CHANGE_OWN_ACCOUNT(HttpStatus.CONFLICT),
