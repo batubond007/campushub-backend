@@ -121,5 +121,16 @@ Policy:
 | `S3_BUCKET`       | `campushub-artifacts-591424882052` |
 | `EC2_INSTANCE_ID` | `i-0a4b05824185a5ac0`              |
 
+Uygulama ayarları da buradaki **Variables**'dan gelir ve her deploy'da `/opt/campushub/app.env`'e yazılır
+(liste: backend README "Settings"). COD-133 ile eklenen:
+
+| Variable                 | Değer                                                                                   |
+|--------------------------|-----------------------------------------------------------------------------------------|
+| `DEVELOPER_ADMIN_EMAILS` | Developer Admin e-postaları, virgülle ayrılmış. Sunucuda `APP_DEVELOPER_ADMIN_EMAILS` olur. Boş = Developer Admin yok. |
+
+Adresler repoya (ve Confluence'a) yazılmaz; sadece bu GitHub variable'ında ve sunucudaki `app.env`'de durur.
+Listeyi değiştirdikten sonra deploy gerekir (uygulama yeniden başlar); çıkarılan adres rolü bir sonraki
+log-in'de (en geç 15 dakika içinde) kaybeder.
+
 Settings → Branches → `main` için branch protection: "Require status checks" → backend'de `test`,
 frontend'de `build` seçilsin, böylece CI geçmeden merge edilemez.

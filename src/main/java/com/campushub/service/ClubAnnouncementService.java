@@ -18,6 +18,7 @@ import com.campushub.model.Club;
 import com.campushub.model.ClubAnnouncement;
 import com.campushub.repository.ClubAnnouncementRepository;
 import com.campushub.repository.ClubRepository;
+import com.campushub.security.DeveloperAdmins;
 
 /**
  * COD-16 / US-08: announcements on a club's page. Every signed-in user reads them; only the club's own Club Manager
@@ -35,10 +36,14 @@ public class ClubAnnouncementService {
 
 	private final Clock clock;
 
-	public ClubAnnouncementService(ClubAnnouncementRepository announcements, ClubRepository clubs, Clock clock) {
+	private final DeveloperAdmins developerAdmins;
+
+	public ClubAnnouncementService(ClubAnnouncementRepository announcements, ClubRepository clubs, Clock clock,
+			DeveloperAdmins developerAdmins) {
 		this.announcements = announcements;
 		this.clubs = clubs;
 		this.clock = clock;
+		this.developerAdmins = developerAdmins;
 	}
 
 	/**
@@ -102,10 +107,13 @@ public class ClubAnnouncementService {
 		return Problems.notFound("This announcement could not be found. It may have been removed.");
 	}
 
-	/** The club, if this user is its Club Manager; another club's manager gets 403 like everyone else. */
+	/**
+	 * The club, if this user is its Club Manager; another club's manager gets 403 like everyone else.
+	 * COD-133: a Developer Admin may act for every club.
+	 */
 	private Club managedClub(long userId, long clubId) {
 		Club club = clubs.findById(clubId).orElseThrow(ClubService::notFound);
-		if (!club.isManagedBy(userId)) {
+		if (!club.isManagedBy(userId) && !developerAdmins.isDeveloperAdmin(userId)) {
 			throw Problems.forbidden();
 		}
 		return club;

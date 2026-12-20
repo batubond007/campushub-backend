@@ -26,6 +26,7 @@ import com.campushub.model.Role;
 import com.campushub.model.User;
 import com.campushub.repository.ClubRepository;
 import com.campushub.repository.UserRepository;
+import com.campushub.security.DeveloperAdmins;
 import com.campushub.util.Emails;
 
 @Service
@@ -42,10 +43,13 @@ public class ClubService {
 
 	private final Clock clock;
 
-	public ClubService(ClubRepository clubs, UserRepository users, Clock clock) {
+	private final DeveloperAdmins developerAdmins;
+
+	public ClubService(ClubRepository clubs, UserRepository users, Clock clock, DeveloperAdmins developerAdmins) {
 		this.clubs = clubs;
 		this.users = users;
 		this.clock = clock;
+		this.developerAdmins = developerAdmins;
 	}
 
 	/** Every club, A to Z. A page past the end has no content (not an error). */
@@ -142,7 +146,10 @@ public class ClubService {
 		Club club = clubs.findById(id).orElseThrow(ClubService::notFound);
 		// The role is read from the database, not the access token: a manager who has just been replaced keeps
 		// CLUB_MANAGER in their token for up to 15 minutes, but no longer manages this club.
-		boolean admin = users.findById(userId).map((user) -> user.getRole() == Role.UNIVERSITY_ADMIN).orElse(false);
+		// COD-133: a Developer Admin may edit every club.
+		boolean admin = users.findById(userId)
+			.map((user) -> user.getRole() == Role.UNIVERSITY_ADMIN || developerAdmins.isDeveloperAdmin(user))
+			.orElse(false);
 		if (!admin && !club.isManagedBy(userId)) {
 			throw Problems.forbidden();
 		}
