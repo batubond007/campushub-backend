@@ -43,7 +43,13 @@ public enum ErrorCode {
 	CLUB_NAME_TAKEN(HttpStatus.CONFLICT),
 
 	// Joining events (COD-15)
-	ALREADY_JOINED(HttpStatus.CONFLICT);
+	ALREADY_JOINED(HttpStatus.CONFLICT),
+
+	// User and role management (COD-13 / US-05)
+	CANNOT_CHANGE_OWN_ACCOUNT(HttpStatus.CONFLICT),
+	DEVELOPER_ADMIN_ACCOUNT(HttpStatus.CONFLICT),
+	ACCOUNT_NOT_VERIFIED(HttpStatus.CONFLICT),
+	USER_MANAGES_CLUB(HttpStatus.CONFLICT);
 
 	private final HttpStatus status;
 
