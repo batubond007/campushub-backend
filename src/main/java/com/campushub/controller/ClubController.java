@@ -30,8 +30,9 @@ import com.campushub.security.CurrentUser;
 import com.campushub.service.ClubService;
 
 /**
- * {@code /api/clubs}: every signed-in user can list clubs and open one; only University Admins create, edit and
- * delete them and change their Club Manager (COD-119 / US-23).
+ * {@code /api/clubs}: every signed-in user can list clubs and open one; only University Admins create and delete them
+ * and change their Club Manager (COD-119 / US-23). A club's details are edited by a University Admin or by the
+ * club's own Club Manager (COD-16 / US-08). Announcements: see {@link ClubAnnouncementController}.
  */
 @RestController
 @RequestMapping("/api/clubs")
@@ -77,12 +78,14 @@ public class ClubController {
 	}
 
 	/**
-	 * COD-119: University Admins only (403 FORBIDDEN otherwise): new name and description. Errors: 404 NOT_FOUND,
-	 * VALIDATION_FAILED with fieldErrors, 409 CLUB_NAME_TAKEN.
+	 * COD-119 / COD-16: a University Admin or the club's own Club Manager (403 FORBIDDEN for everyone else, also
+	 * for the manager of another club): new name and description. Errors: 404 NOT_FOUND, VALIDATION_FAILED with
+	 * fieldErrors, 409 CLUB_NAME_TAKEN.
 	 */
 	@PutMapping("/{id}")
-	public ClubSummary update(@PathVariable String id, @Valid @RequestBody UpdateClubRequest request) {
-		return clubs.update(clubId(id), request);
+	public ClubSummary update(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
+			@Valid @RequestBody UpdateClubRequest request) {
+		return clubs.update(CurrentUser.id(jwt), clubId(id), request);
 	}
 
 	/** COD-119: University Admins only (403 FORBIDDEN otherwise). 204 No Content; 404 NOT_FOUND. */
@@ -102,7 +105,8 @@ public class ClubController {
 		return clubs.changeManager(clubId(id), request);
 	}
 
-	private static long clubId(String id) {
+	/** A non-numeric id ({@code /api/clubs/abc}) cannot exist, so it is a 404, not a 400. */
+	static long clubId(String id) {
 		try {
 			return Long.parseLong(id);
 		}
