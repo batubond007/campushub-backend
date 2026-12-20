@@ -56,6 +56,7 @@ which the deploy workflow (`.github/workflows/deploy.yml`) keeps up to date. Not
 | `CAMPUSHUB_DB_URL` | `./data/campushub` | From the GitHub variable `CAMPUSHUB_DB_URL`; default: H2 file `/opt/campushub/data/campushub`. See "Database". |
 | `CAMPUSHUB_DB_USERNAME` | `sa` | From the GitHub variable `CAMPUSHUB_DB_USERNAME` (default `sa`, for H2). |
 | `CAMPUSHUB_DB_PASSWORD` | empty | Read **on the instance** from the SSM parameter named in the GitHub variable `CAMPUSHUB_DB_PASSWORD_PARAMETER`; no parameter = no password (H2). |
+| `APP_DEVELOPER_ADMIN_EMAILS` | empty | From the GitHub variable `DEVELOPER_ADMIN_EMAILS`: comma-separated e-mails of the Developer Admins (see "Developer Admins"). Never put the addresses in the repository. |
 | `CAMPUSHUB_DEMO_DATA` | `true` | From the GitHub variable `CAMPUSHUB_DEMO_DATA` (`true`/`false`, default `true`). |
 | `CAMPUSHUB_COOKIE_SECURE` | `false` | From the GitHub variable `CAMPUSHUB_COOKIE_SECURE`; set `true` once the site has HTTPS. |
 | `CAMPUSHUB_OTP_FIXED_CODE` | `123456` | Every verification code is this; set it in `app.env` (empty value) for random codes. Set to empty automatically when mail is on. |
@@ -65,6 +66,22 @@ which the deploy workflow (`.github/workflows/deploy.yml`) keeps up to date. Not
 | `CAMPUSHUB_MAIL_PASSWORD` | empty | Brevo SMTP key, read **on the instance** from the SSM parameter named in `CAMPUSHUB_MAIL_PASSWORD_PARAMETER`. |
 
 To rotate the JWT secret (logs everyone out): delete its line from `app.env` and deploy again.
+
+## Developer Admins
+COD-133. The development team's accounts can do everything a Student, Club Manager, University Admin and System
+Admin can, to test and maintain the platform. Who they are comes only from `APP_DEVELOPER_ADMIN_EMAILS`
+(comma-separated, case and spaces ignored); the addresses are never in the repository.
+
+- When an access token is issued (log-in, refresh), a verified account whose e-mail is in the list gets the role
+  `DEVELOPER_ADMIN` (`security/DeveloperAdmins`). It is **not stored** in `users.role`, which keeps the user's own
+  role, so it cannot be given or removed in the application (also not in user and role management, US-05).
+- The list is read at start-up. To add or remove someone: change the GitHub variable `DEVELOPER_ADMIN_EMAILS` and
+  deploy (the deploy restarts the app). A removed address loses the role with its next access token (log-in, or the
+  refresh within 15 minutes).
+- `SecurityConfig#roleHierarchy` makes `DEVELOPER_ADMIN` pass every role check, per URL and in `@PreAuthorize`.
+  Checks that read the user from the database (editing a club, announcements of a club) also let a Developer Admin
+  through, for every club. Everyone else keeps getting `403 FORBIDDEN`.
+- Locally: `APP_DEVELOPER_ADMIN_EMAILS=ayse.yilmaz@metu.edu.tr ./mvnw spring-boot:run`.
 
 ## E-mail
 Verification codes are sent over SMTP with [Brevo](https://www.brevo.com) (free plan: 300 e-mails/day, no domain

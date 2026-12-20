@@ -13,6 +13,7 @@ import com.campushub.exception.Problems;
 import com.campushub.model.AccountStatus;
 import com.campushub.repository.UserRepository;
 import com.campushub.security.CurrentUser;
+import com.campushub.security.DeveloperAdmins;
 import com.campushub.service.ClubService;
 
 /** {@code /api/me}: the signed-in user's own profile and clubs (needs an access token). */
@@ -23,9 +24,12 @@ public class MeController {
 
 	private final ClubService clubs;
 
-	public MeController(UserRepository users, ClubService clubs) {
+	private final DeveloperAdmins developerAdmins;
+
+	public MeController(UserRepository users, ClubService clubs, DeveloperAdmins developerAdmins) {
 		this.users = users;
 		this.clubs = clubs;
+		this.developerAdmins = developerAdmins;
 	}
 
 	/** 401 UNAUTHENTICATED also when the account was removed or is no longer active. */
@@ -33,7 +37,7 @@ public class MeController {
 	public Profile me(@AuthenticationPrincipal Jwt jwt) {
 		return users.findById(CurrentUser.id(jwt))
 			.filter((user) -> user.getStatus() == AccountStatus.ACTIVE)
-			.map(Profile::of)
+			.map((user) -> Profile.of(user, developerAdmins.roleOf(user)))
 			.orElseThrow(Problems::unauthenticated);
 	}
 
