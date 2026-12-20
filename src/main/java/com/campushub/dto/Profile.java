@@ -11,10 +11,11 @@ import com.campushub.model.User;
 public record Profile(Long id, String email, String fullName, String department, String bio, List<String> interests,
 		Role role, AccountStatus status, Instant createdAt) {
 
-	public static Profile of(User user) {
+	/** @param role the role the user acts with (COD-133: DEVELOPER_ADMIN is not the stored role, see DeveloperAdmins) */
+	public static Profile of(User user, Role role) {
 		// Interests have no storage yet (no screen edits them); the field is already part of the contract.
 		return new Profile(user.getId(), user.getEmail(), user.getFullName(), user.getDepartment(), user.getBio(),
-				List.of(), user.getRole(), user.getStatus(), user.getCreatedAt());
+				List.of(), role, user.getStatus(), user.getCreatedAt());
 	}
 
 }

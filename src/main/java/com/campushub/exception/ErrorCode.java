@@ -38,13 +38,21 @@ public enum ErrorCode {
 	// Campus events (COD-118, COD-14, COD-129, COD-136)
 	EVENT_ENDED(HttpStatus.CONFLICT),
 	EVENT_EDIT_CLOSED(HttpStatus.CONFLICT),
+	// COD-17: the participation quota of a club event is reached
+	EVENT_FULL(HttpStatus.CONFLICT),
 
 	// Clubs (COD-119)
 	CLUB_NAME_TAKEN(HttpStatus.CONFLICT),
 
 	// Joining events (COD-15)
 	ALREADY_JOINED(HttpStatus.CONFLICT),
-	EVENT_JOIN_CLOSED(HttpStatus.CONFLICT);
+	EVENT_JOIN_CLOSED(HttpStatus.CONFLICT),
+
+	// User and role management (COD-13 / US-05)
+	CANNOT_CHANGE_OWN_ACCOUNT(HttpStatus.CONFLICT),
+	DEVELOPER_ADMIN_ACCOUNT(HttpStatus.CONFLICT),
+	ACCOUNT_NOT_VERIFIED(HttpStatus.CONFLICT),
+	USER_MANAGES_CLUB(HttpStatus.CONFLICT);
 
 	private final HttpStatus status;
 

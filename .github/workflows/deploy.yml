@@ -35,6 +35,9 @@ env:
   MAIL_USERNAME: ${{ vars.CAMPUSHUB_MAIL_USERNAME }}
   MAIL_FROM: ${{ vars.CAMPUSHUB_MAIL_FROM }}
   MAIL_PASSWORD_PARAMETER: ${{ vars.CAMPUSHUB_MAIL_PASSWORD_PARAMETER }}
+  # COD-133: Developer Admins, comma-separated e-mail addresses (README "Developer Admins"). Empty = none.
+  # Kept only in this GitHub variable and on the instance, never in the repository.
+  DEVELOPER_ADMIN_EMAILS: ${{ vars.DEVELOPER_ADMIN_EMAILS }}
 
 jobs:
   deploy:
@@ -81,6 +84,8 @@ jobs:
             [[ "$MAIL_PASSWORD_PARAMETER" =~ ^/?[A-Za-z0-9_./-]+$ ]] \
               || fail CAMPUSHUB_MAIL_PASSWORD_PARAMETER "must be an SSM parameter name like /campushub/mail-password"
           fi
+          DEVELOPER_ADMIN_EMAILS="${DEVELOPER_ADMIN_EMAILS// /}"
+          [[ "$DEVELOPER_ADMIN_EMAILS" =~ ^[A-Za-z0-9_.+@,-]*$ ]]             || fail DEVELOPER_ADMIN_EMAILS "comma-separated e-mail addresses, e.g. a.b@metu.edu.tr,c.d@metu.edu.tr"
 
           # Script executed on the instance as root.
           cat > remote.sh <<EOF
@@ -101,6 +106,8 @@ jobs:
           put CAMPUSHUB_COOKIE_SECURE '$COOKIE_SECURE'
           put CAMPUSHUB_DB_URL '$DB_URL'
           put CAMPUSHUB_DB_USERNAME '$DB_USERNAME'
+          # COD-133: read at start-up; the restart below applies a changed list.
+          put APP_DEVELOPER_ADMIN_EMAILS '$DEVELOPER_ADMIN_EMAILS'
           # The DB password is read here, on the instance, from SSM Parameter Store (SecureString),
           # so it is never part of this command. No parameter configured -> no password (H2).
           sed -i '/^CAMPUSHUB_DB_PASSWORD=/d' "\$ENV"

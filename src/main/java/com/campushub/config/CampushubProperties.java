@@ -12,10 +12,13 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * environment variables in {@code /opt/campushub/app.env}, e.g. {@code CAMPUSHUB_JWT_SECRET}.
  *
  * @param allowedDomains e-mail domains that may sign up; exact match only (no subdomains)
+ * @param developerAdminEmails COD-133: e-mail addresses whose verified accounts get the Developer Admin role
+ * ({@code APP_DEVELOPER_ADMIN_EMAILS}, comma-separated; empty by default, never in the repository)
  */
 @ConfigurationProperties("campushub")
 public record CampushubProperties(@DefaultValue Jwt jwt, @DefaultValue("metu.edu.tr") List<String> allowedDomains,
-		@DefaultValue Otp otp, @DefaultValue Mail mail, @DefaultValue DemoData demoData, @DefaultValue Auth auth) {
+		@DefaultValue Otp otp, @DefaultValue Mail mail, @DefaultValue DemoData demoData, @DefaultValue Auth auth,
+		@DefaultValue List<String> developerAdminEmails) {
 
 	/**
 	 * Sessions (US-03): a short-lived access token in the response body, and a long-lived refresh token in an

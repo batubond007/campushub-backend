@@ -1,10 +1,12 @@
 package com.campushub.service;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -12,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.campushub.dto.ChangeManagerRequest;
+import com.campushub.dto.ClubDetail;
 import com.campushub.dto.ClubSummary;
 import com.campushub.dto.CreateClubRequest;
 import com.campushub.dto.ManagerCandidate;
@@ -22,10 +25,13 @@ import com.campushub.exception.ErrorCode;
 import com.campushub.exception.Problems;
 import com.campushub.model.AccountStatus;
 import com.campushub.model.Club;
+import com.campushub.model.ClubMember;
 import com.campushub.model.Role;
 import com.campushub.model.User;
+import com.campushub.repository.ClubMemberRepository;
 import com.campushub.repository.ClubRepository;
 import com.campushub.repository.UserRepository;
+import com.campushub.security.DeveloperAdmins;
 import com.campushub.util.Emails;
 
 @Service
@@ -42,10 +48,17 @@ public class ClubService {
 
 	private final Clock clock;
 
-	public ClubService(ClubRepository clubs, UserRepository users, Clock clock) {
+	private final DeveloperAdmins developerAdmins;
+
+	private final ClubMemberRepository members;
+
+	public ClubService(ClubRepository clubs, UserRepository users, Clock clock, DeveloperAdmins developerAdmins,
+			ClubMemberRepository members) {
 		this.clubs = clubs;
 		this.users = users;
 		this.clock = clock;
+		this.developerAdmins = developerAdmins;
+		this.members = members;
 	}
 
 	/** Every club, A to Z. A page past the end has no content (not an error). */
@@ -96,13 +109,53 @@ public class ClubService {
 	}
 
 	/**
-	 * One club, for the Change Club Manager page.
+	 * One club's page (also used by the Change Club Manager page); every signed-in user. COD-18: with the number of
+	 * members and whether the signed-in user is one of them.
 	 *
 	 * @throws ApiException NOT_FOUND when there is no such club
 	 */
 	@Transactional(readOnly = true)
-	public ClubSummary get(long id) {
-		return ClubSummary.of(clubs.findById(id).orElseThrow(ClubService::notFound));
+	public ClubDetail get(long id, long userId) {
+		return detailOf(clubs.findById(id).orElseThrow(ClubService::notFound), userId);
+	}
+
+	/**
+	 * COD-18 / US-10: a student joins a club to follow its activities. Students and Club Managers may join; the
+	 * role is also checked by {@code @PreAuthorize}, so University Admins and System Admins get 403.
+	 *
+	 * @throws ApiException NOT_FOUND when there is no such club, ALREADY_JOINED (409) when this student is already
+	 * a member (AC-02)
+	 */
+	@Transactional
+	@PreAuthorize("hasAnyRole('STUDENT', 'CLUB_MANAGER')")
+	public ClubDetail join(long userId, long id) {
+		Instant now = clock.instant();
+		Club club = clubs.findById(id).orElseThrow(ClubService::notFound);
+		if (members.existsByClubIdAndUserId(id, userId)) {
+			throw alreadyMember();
+		}
+		try {
+			members.saveAndFlush(new ClubMember(id, userId, now));
+		}
+		catch (DataIntegrityViolationException ex) {
+			// Two clicks at the same moment: the unique key lets only one of them in.
+			throw alreadyMember();
+		}
+		return detailOf(club, userId);
+	}
+
+	/**
+	 * COD-18 / AC-03: a student leaves a club. Leaving a club one has not joined changes nothing (so a repeated
+	 * click is harmless).
+	 *
+	 * @throws ApiException NOT_FOUND when there is no such club
+	 */
+	@Transactional
+	@PreAuthorize("hasAnyRole('STUDENT', 'CLUB_MANAGER')")
+	public ClubDetail leave(long userId, long id) {
+		Club club = clubs.findById(id).orElseThrow(ClubService::notFound);
+		members.deleteByClubIdAndUserId(id, userId);
+		return detailOf(club, userId);
 	}
 
 	/**
@@ -130,15 +183,25 @@ public class ClubService {
 	}
 
 	/**
-	 * COD-119: a University Admin edits a club's name and description (the Club Manager stays).
+	 * COD-119 / COD-16 (US-08 AC-01): a University Admin, or the club's own Club Manager, edits the club's name and
+	 * description (the Club Manager stays). The manager of another club gets 403 like everyone else.
 	 *
-	 * @throws ApiException NOT_FOUND when there is no such club, CLUB_NAME_TAKEN (409) when another club has this
-	 * name (ignoring case)
+	 * @throws ApiException NOT_FOUND when there is no such club, FORBIDDEN when a Club Manager edits a club they do
+	 * not manage, CLUB_NAME_TAKEN (409) when another club has this name (ignoring case)
 	 */
 	@Transactional
-	@PreAuthorize("hasRole('UNIVERSITY_ADMIN')")
-	public ClubSummary update(long id, UpdateClubRequest request) {
+	@PreAuthorize("hasAnyRole('UNIVERSITY_ADMIN', 'CLUB_MANAGER')")
+	public ClubSummary update(long userId, long id, UpdateClubRequest request) {
 		Club club = clubs.findById(id).orElseThrow(ClubService::notFound);
+		// The role is read from the database, not the access token: a manager who has just been replaced keeps
+		// CLUB_MANAGER in their token for up to 15 minutes, but no longer manages this club.
+		// COD-133: a Developer Admin may edit every club.
+		boolean admin = users.findById(userId)
+			.map((user) -> user.getRole() == Role.UNIVERSITY_ADMIN || developerAdmins.isDeveloperAdmin(user))
+			.orElse(false);
+		if (!admin && !club.isManagedBy(userId)) {
+			throw Problems.forbidden();
+		}
 		String name = request.name().trim();
 		if (clubs.existsByNameKeyAndIdNot(Club.key(name), id)) {
 			throw nameTaken();
@@ -159,6 +222,15 @@ public class ClubService {
 		Club club = clubs.findById(id).orElseThrow(ClubService::notFound);
 		club.getManager().setRole(Role.STUDENT);
 		clubs.delete(club);
+	}
+
+	private ClubDetail detailOf(Club club, long userId) {
+		return ClubDetail.of(club, members.countByClubId(club.getId()),
+				members.existsByClubIdAndUserId(club.getId(), userId));
+	}
+
+	private static ApiException alreadyMember() {
+		return new ApiException(ErrorCode.ALREADY_JOINED, "You are already a member of this club.");
 	}
 
 	private static ApiException nameTaken() {

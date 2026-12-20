@@ -3,6 +3,7 @@ package com.campushub.repository;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -29,5 +30,17 @@ public interface UserRepository extends JpaRepository<User, Long> {
 			order by u.fullName, u.id""")
 	List<User> search(@Param("role") Role role, @Param("status") AccountStatus status, @Param("text") String text,
 			Pageable pageable);
+
+	/**
+	 * Every account whose name or e-mail contains {@code text} (lower case; empty = all), in the order of the
+	 * {@link Pageable}. COD-13 (US-05): user and role management.
+	 */
+	@Query(value = """
+			select u from User u
+			where lower(u.fullName) like concat('%', :text, '%') or u.email like concat('%', :text, '%')""",
+			countQuery = """
+			select count(u) from User u
+			where lower(u.fullName) like concat('%', :text, '%') or u.email like concat('%', :text, '%')""")
+	Page<User> searchAll(@Param("text") String text, Pageable pageable);
 
 }

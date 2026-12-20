@@ -52,6 +52,14 @@ public class Event {
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
+	/** COD-17: the club that organises it; {@code null} for an official campus event. */
+	@Column(name = "club_id")
+	private Long clubId;
+
+	/** COD-17: the maximum number of participants; {@code null} means no limit. */
+	@Column(name = "capacity")
+	private Integer capacity;
+
 	protected Event() {
 	}
 
@@ -66,6 +74,21 @@ public class Event {
 		this.official = official;
 		this.createdBy = createdBy;
 		this.createdAt = createdAt;
+	}
+
+	/** COD-17 / US-09: a club event with a participation quota, organised (and named) by the club. */
+	public static Event forClub(Club club, String title, String description, String location, Instant startTime,
+			Instant endTime, int capacity, Long createdBy, Instant createdAt) {
+		Event event = new Event(title, description, location, startTime, endTime, club.getName(), false, createdBy,
+				createdAt);
+		event.clubId = club.getId();
+		event.capacity = capacity;
+		return event;
+	}
+
+	/** COD-17: how many places are left with this many participants; {@code null} when there is no limit. */
+	public Integer placesLeft(long participants) {
+		return (capacity == null) ? null : (int) Math.max(0, capacity - participants);
 	}
 
 	/** COD-129: replaces the editable fields; the organizer, the creator and createdAt stay the same. */
@@ -130,6 +153,14 @@ public class Event {
 
 	public Instant getCreatedAt() {
 		return createdAt;
+	}
+
+	public Long getClubId() {
+		return clubId;
+	}
+
+	public Integer getCapacity() {
+		return capacity;
 	}
 
 }

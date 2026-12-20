@@ -16,18 +16,22 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.campushub.dto.CampusEvent;
+import com.campushub.dto.CreateClubEventRequest;
 import com.campushub.dto.CreateEventRequest;
 import com.campushub.dto.EventDetail;
 import com.campushub.dto.PageResponse;
 import com.campushub.exception.ApiException;
 import com.campushub.exception.ErrorCode;
 import com.campushub.exception.Problems;
+import com.campushub.model.Club;
 import com.campushub.model.Event;
 import com.campushub.model.EventParticipant;
 import com.campushub.model.User;
+import com.campushub.repository.ClubRepository;
 import com.campushub.repository.EventParticipantRepository;
 import com.campushub.repository.EventRepository;
 import com.campushub.repository.UserRepository;
+import com.campushub.security.DeveloperAdmins;
 
 @Service
 public class EventService {
@@ -45,12 +49,18 @@ public class EventService {
 
 	private final Clock clock;
 
+	private final ClubRepository clubs;
+
+	private final DeveloperAdmins developerAdmins;
+
 	public EventService(EventRepository events, EventParticipantRepository participants, UserRepository users,
-			Clock clock) {
+			Clock clock, ClubRepository clubs, DeveloperAdmins developerAdmins) {
 		this.events = events;
 		this.participants = participants;
 		this.users = users;
 		this.clock = clock;
+		this.clubs = clubs;
+		this.developerAdmins = developerAdmins;
 	}
 
 	/**
@@ -108,13 +118,14 @@ public class EventService {
 	 *
 	 * @throws ApiException NOT_FOUND when there is no such event, EVENT_ENDED (409) when it is already over (AC-05),
 	 * EVENT_JOIN_CLOSED (409) from 12 hours before the start ({@link Event#JOIN_CUTOFF}), ALREADY_JOINED (409) when
-	 * this student has already joined it (AC-03)
+	 * this student has already joined it (AC-03), EVENT_FULL (409) when a club event's quota is reached (COD-17 AC-05)
 	 */
 	@Transactional
 	@PreAuthorize("hasAnyRole('STUDENT', 'CLUB_MANAGER')")
 	public EventDetail join(long userId, long id) {
 		Instant now = clock.instant();
-		Event event = events.findById(id).orElseThrow(EventService::notFound);
+		// Locked: the quota check below and the insert happen as one step, also for two students at once.
+		Event event = events.findByIdForUpdate(id).orElseThrow(EventService::notFound);
 		if (event.hasEnded(now)) {
 			throw new ApiException(ErrorCode.EVENT_ENDED, "This event has already ended and can no longer be joined.");
 		}
@@ -124,6 +135,10 @@ public class EventService {
 		if (!event.canBeJoined(now)) {
 			throw new ApiException(ErrorCode.EVENT_JOIN_CLOSED,
 					"Joining closes 12 hours before the event starts, so this event can no longer be joined.");
+		}
+		Integer placesLeft = event.placesLeft(participants.countByEventId(id));
+		if (placesLeft != null && placesLeft == 0) {
+			throw new ApiException(ErrorCode.EVENT_FULL, "This event is full. No places are left.");
 		}
 		try {
 			participants.saveAndFlush(new EventParticipant(id, userId, now));
@@ -171,13 +186,36 @@ public class EventService {
 	@PreAuthorize("hasRole('UNIVERSITY_ADMIN')")
 	public CampusEvent create(long userId, CreateEventRequest request) {
 		Instant now = clock.instant();
-		checkTimes(request, now, true);
+		checkTimes(request.startTime(), request.endTime(), now, true);
 
 		User organizer = users.findById(userId).orElseThrow(Problems::unauthenticated);
 		Event event = events.save(new Event(request.title().trim(), request.description().trim(),
 				request.location().trim(), request.startTime(), request.endTime(), organizer.getFullName(), true,
 				organizer.getId(), now));
 		return CampusEvent.of(event, false);
+	}
+
+	/**
+	 * COD-17 / US-09: a Club Manager creates an event for their own club with a participation quota. The club is
+	 * the organizer (not an official campus event). CLUB_MANAGER is also checked per URL in SecurityConfig;
+	 * here the club must be theirs (a Developer Admin may use every club, COD-133).
+	 *
+	 * @throws ApiException NOT_FOUND when there is no such club, FORBIDDEN (AC-01) when the user does not manage
+	 * it, VALIDATION_FAILED for invalid times (the other fields use Bean Validation, AC-02 and AC-03)
+	 */
+	@Transactional
+	@PreAuthorize("hasRole('CLUB_MANAGER')")
+	public EventDetail createForClub(long userId, long clubId, CreateClubEventRequest request) {
+		Instant now = clock.instant();
+		Club club = clubs.findById(clubId).orElseThrow(ClubService::notFound);
+		if (!club.isManagedBy(userId) && !developerAdmins.isDeveloperAdmin(userId)) {
+			throw Problems.forbidden();
+		}
+		checkTimes(request.startTime(), request.endTime(), now, true);
+
+		Event event = events.save(Event.forClub(club, request.title().trim(), request.description().trim(),
+				request.location().trim(), request.startTime(), request.endTime(), request.capacity(), userId, now));
+		return detailOf(event, userId, now);
 	}
 
 	/**
@@ -201,7 +239,7 @@ public class EventService {
 					"This event starts in less than 24 hours and can no longer be edited.");
 		}
 		// A new start time must be in the future, like on create; an unchanged one is at least 24 hours away.
-		checkTimes(request, now, !request.startTime().equals(event.getStartTime()));
+		checkTimes(request.startTime(), request.endTime(), now, !request.startTime().equals(event.getStartTime()));
 
 		event.update(request.title().trim(), request.description().trim(), request.location().trim(),
 				request.startTime(), request.endTime());
@@ -222,12 +260,12 @@ public class EventService {
 	}
 
 	/** The rules for start and end time, shared by create and edit (the other fields use Bean Validation). */
-	private static void checkTimes(CreateEventRequest request, Instant now, boolean startMustBeInFuture) {
+	private static void checkTimes(Instant startTime, Instant endTime, Instant now, boolean startMustBeInFuture) {
 		Map<String, String> errors = new LinkedHashMap<>();
-		if (startMustBeInFuture && !request.startTime().isAfter(now)) {
+		if (startMustBeInFuture && !startTime.isAfter(now)) {
 			errors.put("startTime", "Start time must be in the future.");
 		}
-		if (!request.endTime().isAfter(request.startTime())) {
+		if (!endTime.isAfter(startTime)) {
 			errors.put("endTime", "End time must be after the start time.");
 		}
 		if (!errors.isEmpty()) {

@@ -4,6 +4,10 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.access.expression.method.DefaultMethodSecurityExpressionHandler;
+import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
+import org.springframework.security.access.hierarchicalroles.RoleHierarchy;
+import org.springframework.security.access.hierarchicalroles.RoleHierarchyImpl;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -26,6 +30,7 @@ import com.campushub.exception.Problems;
  * <li>CSRF protection is off: there is no session cookie, and the refresh cookie is {@code SameSite=Strict}
  * on a same-origin API, so other sites cannot make the browser send it.</li>
  * <li>Role checks use {@code @PreAuthorize}; the JWT's {@code role} claim becomes {@code ROLE_<role>}.</li>
+ * <li>COD-133: DEVELOPER_ADMIN passes every role check ({@link #roleHierarchy()}), per URL and per method.</li>
  * <li>401 and 403 answers are Problem Details bodies like every other error.</li>
  * </ul>
  */
@@ -50,8 +55,17 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.POST, "/api/clubs").hasRole("UNIVERSITY_ADMIN")
 				.requestMatchers(HttpMethod.GET, "/api/clubs/manager-candidates").hasRole("UNIVERSITY_ADMIN")
 				.requestMatchers(HttpMethod.PUT, "/api/clubs/*/manager").hasRole("UNIVERSITY_ADMIN")
-				.requestMatchers(HttpMethod.PUT, "/api/clubs/*").hasRole("UNIVERSITY_ADMIN")
+				// COD-16: the club's own Club Manager may edit it too; ClubService checks that it is their club.
+				.requestMatchers(HttpMethod.PUT, "/api/clubs/*").hasAnyRole("UNIVERSITY_ADMIN", "CLUB_MANAGER")
+				// COD-16: announcements are written by Club Managers; ClubAnnouncementService checks the club.
+				.requestMatchers(HttpMethod.POST, "/api/clubs/*/announcements").hasRole("CLUB_MANAGER")
+				.requestMatchers(HttpMethod.PUT, "/api/clubs/*/announcements/*").hasRole("CLUB_MANAGER")
+				.requestMatchers(HttpMethod.DELETE, "/api/clubs/*/announcements/*").hasRole("CLUB_MANAGER")
+				// COD-17: club events are created by Club Managers; EventService checks that it is their club.
+				.requestMatchers(HttpMethod.POST, "/api/clubs/*/events").hasRole("CLUB_MANAGER")
 				.requestMatchers(HttpMethod.DELETE, "/api/clubs/*").hasRole("UNIVERSITY_ADMIN")
+				// COD-13 (US-05): user and role management; checked again with @PreAuthorize in UserManagementService.
+				.requestMatchers("/api/users", "/api/users/**").hasRole("SYSTEM_ADMIN")
 				.anyRequest().authenticated())
 			.oauth2ResourceServer((oauth2) -> oauth2
 				.jwt((jwt) -> jwt.jwtAuthenticationConverter(roleClaimConverter()))
@@ -61,6 +75,26 @@ public class SecurityConfig {
 				.authenticationEntryPoint(entryPoint)
 				.accessDeniedHandler(accessDeniedHandler));
 		return http.build();
+	}
+
+	/**
+	 * COD-133 (AC-03): a Developer Admin can do everything a Student, Club Manager, University Admin and System Admin
+	 * can. Used by the per-URL rules above and, through {@link #methodSecurityExpressionHandler}, by
+	 * {@code @PreAuthorize}. Every other role only has itself.
+	 */
+	@Bean
+	static RoleHierarchy roleHierarchy() {
+		return RoleHierarchyImpl.withDefaultRolePrefix()
+			.role("DEVELOPER_ADMIN")
+			.implies("SYSTEM_ADMIN", "UNIVERSITY_ADMIN", "CLUB_MANAGER", "STUDENT")
+			.build();
+	}
+
+	@Bean
+	static MethodSecurityExpressionHandler methodSecurityExpressionHandler(RoleHierarchy roleHierarchy) {
+		DefaultMethodSecurityExpressionHandler handler = new DefaultMethodSecurityExpressionHandler();
+		handler.setRoleHierarchy(roleHierarchy);
+		return handler;
 	}
 
 	/**

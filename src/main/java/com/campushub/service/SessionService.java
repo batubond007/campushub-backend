@@ -79,7 +79,7 @@ public class SessionService {
 	private NewSession start(User user) {
 		AccessTokenService.AccessToken access = accessTokens.issue(user);
 		String refresh = refreshTokens.create(user);
-		return new NewSession(new AuthSession(access.value(), access.expiresAt(), Profile.of(user)), refresh);
+		return new NewSession(new AuthSession(access.value(), access.expiresAt(), Profile.of(user, access.role())), refresh);
 	}
 
 }
