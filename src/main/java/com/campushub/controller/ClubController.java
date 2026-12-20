@@ -21,6 +21,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
 import com.campushub.dto.ChangeManagerRequest;
+import com.campushub.dto.ClubDetail;
 import com.campushub.dto.ClubSummary;
 import com.campushub.dto.CreateClubRequest;
 import com.campushub.dto.ManagerCandidate;
@@ -71,10 +72,31 @@ public class ClubController {
 		return clubs.create(CurrentUser.id(jwt), request);
 	}
 
-	/** One club; every signed-in user. 404 NOT_FOUND when it does not exist (also for a non-numeric id). */
+	/**
+	 * One club; every signed-in user. COD-18: with {@code memberCount} and {@code member} (has the signed-in user
+	 * joined it). 404 NOT_FOUND when it does not exist (also for a non-numeric id).
+	 */
 	@GetMapping("/{id}")
-	public ClubSummary get(@PathVariable String id) {
-		return clubs.get(clubId(id));
+	public ClubDetail get(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
+		return clubs.get(clubId(id), CurrentUser.id(jwt));
+	}
+
+	/**
+	 * COD-18 / US-10: join a club (Students and Club Managers; 403 FORBIDDEN otherwise). Answers the club with
+	 * {@code member = true}. Errors: 404 NOT_FOUND, 409 ALREADY_JOINED.
+	 */
+	@PostMapping("/{id}/membership")
+	public ClubDetail join(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
+		return clubs.join(CurrentUser.id(jwt), clubId(id));
+	}
+
+	/**
+	 * COD-18 / AC-03: leave a club. Answers the club with {@code member = false}; leaving when not a member is not
+	 * an error. Errors: 404 NOT_FOUND.
+	 */
+	@DeleteMapping("/{id}/membership")
+	public ClubDetail leave(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
+		return clubs.leave(CurrentUser.id(jwt), clubId(id));
 	}
 
 	/**
