@@ -41,6 +41,10 @@ public class EventService {
 	/** COD-15: the events page also shows events that ended this recently. */
 	public static final Duration PAST_EVENTS_WINDOW = Duration.ofDays(5);
 
+	private static final String START_IN_FUTURE = "Start time must be in the future.";
+
+	private static final String NEW_START_TOO_SOON = "A new start time must be at least 24 hours away.";
+
 	private final EventRepository events;
 
 	private final EventParticipantRepository participants;
@@ -186,7 +190,7 @@ public class EventService {
 	@PreAuthorize("hasRole('UNIVERSITY_ADMIN')")
 	public CampusEvent create(long userId, CreateEventRequest request) {
 		Instant now = clock.instant();
-		checkTimes(request.startTime(), request.endTime(), now, true);
+		checkTimes(request.startTime(), request.endTime(), now, START_IN_FUTURE);
 
 		User organizer = users.findById(userId).orElseThrow(Problems::unauthenticated);
 		Event event = events.save(new Event(request.title().trim(), request.description().trim(),
@@ -211,7 +215,7 @@ public class EventService {
 		if (!club.isManagedBy(userId) && !developerAdmins.isDeveloperAdmin(userId)) {
 			throw Problems.forbidden();
 		}
-		checkTimes(request.startTime(), request.endTime(), now, true);
+		checkTimes(request.startTime(), request.endTime(), now, START_IN_FUTURE);
 
 		Event event = events.save(Event.forClub(club, request.title().trim(), request.description().trim(),
 				request.location().trim(), request.startTime(), request.endTime(), request.capacity(), userId, now));
@@ -221,7 +225,8 @@ public class EventService {
 	/**
 	 * COD-129 / US-24: a University Admin edits an event. All fields are sent again and follow the same rules as
 	 * {@link #create}; the organizer stays the original one. COD-136: editing closes 24 hours before the event
-	 * starts ({@link Event#EDIT_CUTOFF}), so participants do not see a new time or place at the last minute.
+	 * starts ({@link Event#EDIT_CUTOFF}), so participants do not see a new time or place at the last minute. COD-153:
+	 * for the same reason, a new start time must also be at least 24 hours away (Sprint 2 review finding 2).
 	 *
 	 * @throws ApiException NOT_FOUND when there is no such event, EVENT_ENDED (409) when it is already over,
 	 * EVENT_EDIT_CLOSED (409) from 24 hours before the start, VALIDATION_FAILED for invalid times
@@ -238,8 +243,11 @@ public class EventService {
 			throw new ApiException(ErrorCode.EVENT_EDIT_CLOSED,
 					"This event starts in less than 24 hours and can no longer be edited.");
 		}
-		// A new start time must be in the future, like on create; an unchanged one is at least 24 hours away.
-		checkTimes(request.startTime(), request.endTime(), now, !request.startTime().equals(event.getStartTime()));
+		// A new start time must be at least 24 hours away, so an event cannot be moved into the time when it can no
+		// longer be edited; an unchanged one already is (checked above).
+		boolean startChanged = !request.startTime().equals(event.getStartTime());
+		checkTimes(request.startTime(), request.endTime(), startChanged ? now.plus(Event.EDIT_CUTOFF) : null,
+				NEW_START_TOO_SOON);
 
 		event.update(request.title().trim(), request.description().trim(), request.location().trim(),
 				request.startTime(), request.endTime());
@@ -259,11 +267,14 @@ public class EventService {
 		events.delete(event);
 	}
 
-	/** The rules for start and end time, shared by create and edit (the other fields use Bean Validation). */
-	private static void checkTimes(Instant startTime, Instant endTime, Instant now, boolean startMustBeInFuture) {
+	/**
+	 * The rules for start and end time, shared by create and edit (the other fields use Bean Validation). The start
+	 * must come after {@code earliestStart}, or {@code startMessage} is shown; {@code null} skips that check.
+	 */
+	private static void checkTimes(Instant startTime, Instant endTime, Instant earliestStart, String startMessage) {
 		Map<String, String> errors = new LinkedHashMap<>();
-		if (startMustBeInFuture && !startTime.isAfter(now)) {
-			errors.put("startTime", "Start time must be in the future.");
+		if (earliestStart != null && !startTime.isAfter(earliestStart)) {
+			errors.put("startTime", startMessage);
 		}
 		if (!endTime.isAfter(startTime)) {
 			errors.put("endTime", "End time must be after the start time.");
