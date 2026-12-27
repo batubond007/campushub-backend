@@ -130,10 +130,11 @@ class EventEditDeleteTest {
 			.andExpect(jsonPath("$.fieldErrors.title").value("Title is required."))
 			.andExpect(jsonPath("$.fieldErrors.location").value("Location is required."));
 
+		// A new start time follows the stricter edit rule (see the next tests); the end must still come after it.
 		Instant past = Instant.now().minus(1, ChronoUnit.HOURS);
 		edit(event.getId(), body("Workshop", past, past.minus(1, ChronoUnit.HOURS)), adminToken)
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.fieldErrors.startTime").value("Start time must be in the future."))
+			.andExpect(jsonPath("$.fieldErrors.startTime").value("A new start time must be at least 24 hours away."))
 			.andExpect(jsonPath("$.fieldErrors.endTime").value("End time must be after the start time."));
 	}
 
@@ -149,6 +150,27 @@ class EventEditDeleteTest {
 				.andExpect(jsonPath("$.detail").value("This event starts in less than 24 hours and can no longer be edited."));
 			assertThat(events.findById(event.getId()).orElseThrow().getTitle()).isEqualTo("Live Session");
 		}
+	}
+
+	@Test
+	void aNewStartTimeMustBeAtLeastTwentyFourHoursAway() throws Exception {
+		// COD-153 (Sprint 2 review finding 2): an event cannot be moved into the last 24 hours before its start.
+		Event event = event("Workshop", 48, 50);
+		Instant tooSoon = Instant.now().plus(23, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
+		edit(event.getId(), body("Moved", tooSoon, tooSoon.plus(2, ChronoUnit.HOURS)), adminToken)
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+			.andExpect(jsonPath("$.fieldErrors.startTime").value("A new start time must be at least 24 hours away."));
+		assertThat(events.findById(event.getId()).orElseThrow().getTitle()).isEqualTo("Workshop");
+
+		// Keeping the start time is still allowed, and so is a new one more than 24 hours away.
+		edit(event.getId(), body("Renamed", event.getStartTime(), event.getEndTime()), adminToken)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.title").value("Renamed"));
+		Instant later = Instant.now().plus(25, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
+		edit(event.getId(), body("Moved", later, later.plus(2, ChronoUnit.HOURS)), adminToken)
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.startTime").value(later.toString()));
 	}
 
 	@Test
