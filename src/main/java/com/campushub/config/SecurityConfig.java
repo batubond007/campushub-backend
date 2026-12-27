@@ -50,8 +50,9 @@ public class SecurityConfig {
 				.requestMatchers("/api/auth/**", "/api/hello", "/actuator/health", "/error").permitAll()
 				// Checked here (before the body is read and validated) and again with @PreAuthorize in EventService.
 				.requestMatchers(HttpMethod.POST, "/api/events").hasRole("UNIVERSITY_ADMIN")
-				.requestMatchers(HttpMethod.PUT, "/api/events/*").hasRole("UNIVERSITY_ADMIN")
-				.requestMatchers(HttpMethod.DELETE, "/api/events/*").hasRole("UNIVERSITY_ADMIN")
+				// COD-159: a Club Manager may edit and delete their own club's events; EventService checks the club.
+				.requestMatchers(HttpMethod.PUT, "/api/events/*").hasAnyRole("UNIVERSITY_ADMIN", "CLUB_MANAGER")
+				.requestMatchers(HttpMethod.DELETE, "/api/events/*").hasAnyRole("UNIVERSITY_ADMIN", "CLUB_MANAGER")
 				.requestMatchers(HttpMethod.POST, "/api/clubs").hasRole("UNIVERSITY_ADMIN")
 				.requestMatchers(HttpMethod.GET, "/api/clubs/manager-candidates").hasRole("UNIVERSITY_ADMIN")
 				.requestMatchers(HttpMethod.PUT, "/api/clubs/*/manager").hasRole("UNIVERSITY_ADMIN")
