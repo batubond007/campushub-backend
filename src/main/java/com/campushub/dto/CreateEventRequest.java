@@ -2,6 +2,7 @@ package com.campushub.dto;
 
 import java.time.Instant;
 
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -9,6 +10,7 @@ import jakarta.validation.constraints.Size;
 /**
  * {@code POST /api/events} body ({@code CreateEventRequest} in the frontend). Times are ISO-8601 instants,
  * e.g. {@code 2026-12-01T19:00:00.000Z}; an event may end on a later day (past midnight, several days).
+ * COD-160: {@code contactEmail} is optional; left out or blank, the event has none.
  */
 public record CreateEventRequest(
 		@NotBlank(message = "Title is required.")
@@ -18,5 +20,7 @@ public record CreateEventRequest(
 		@NotBlank(message = "Location is required.")
 		@Size(max = 200, message = "Location can be at most 200 characters.") String location,
 		@NotNull(message = "Start time is required.") Instant startTime,
-		@NotNull(message = "End time is required.") Instant endTime) {
+		@NotNull(message = "End time is required.") Instant endTime,
+		@Email(regexp = "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", message = "Please enter a valid e-mail address.")
+		@Size(max = 254, message = "Contact e-mail can be at most 254 characters.") String contactEmail) {
 }
