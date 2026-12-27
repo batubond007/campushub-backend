@@ -20,12 +20,14 @@ import com.campushub.dto.CreateClubEventRequest;
 import com.campushub.dto.CreateEventRequest;
 import com.campushub.dto.EventDetail;
 import com.campushub.dto.PageResponse;
+import com.campushub.dto.UpdateEventRequest;
 import com.campushub.exception.ApiException;
 import com.campushub.exception.ErrorCode;
 import com.campushub.exception.Problems;
 import com.campushub.model.Club;
 import com.campushub.model.Event;
 import com.campushub.model.EventParticipant;
+import com.campushub.model.Role;
 import com.campushub.model.User;
 import com.campushub.repository.ClubRepository;
 import com.campushub.repository.EventParticipantRepository;
@@ -227,15 +229,20 @@ public class EventService {
 	 * {@link #create}; the organizer stays the original one. COD-136: editing closes 24 hours before the event
 	 * starts ({@link Event#EDIT_CUTOFF}), so participants do not see a new time or place at the last minute. COD-153:
 	 * for the same reason, a new start time must also be at least 24 hours away (Sprint 2 review finding 2).
+	 * COD-159 / US-28: a Club Manager edits their own club's events with the same rules, and may change a club
+	 * event's quota, but never below the number of students who have already joined (AC-03).
 	 *
-	 * @throws ApiException NOT_FOUND when there is no such event, EVENT_ENDED (409) when it is already over,
-	 * EVENT_EDIT_CLOSED (409) from 24 hours before the start, VALIDATION_FAILED for invalid times
+	 * @throws ApiException NOT_FOUND when there is no such event, FORBIDDEN when a Club Manager does not manage
+	 * the event's club (AC-04), EVENT_ENDED (409) when it is already over, EVENT_EDIT_CLOSED (409) from 24 hours
+	 * before the start, VALIDATION_FAILED for invalid times or a quota below the participants
 	 */
 	@Transactional
-	@PreAuthorize("hasRole('UNIVERSITY_ADMIN')")
-	public EventDetail update(long userId, long id, CreateEventRequest request) {
+	@PreAuthorize("hasAnyRole('UNIVERSITY_ADMIN', 'CLUB_MANAGER')")
+	public EventDetail update(long userId, long id, UpdateEventRequest request) {
 		Instant now = clock.instant();
-		Event event = events.findById(id).orElseThrow(EventService::notFound);
+		// Locked like join: the quota check below and a join at the same moment cannot both pass.
+		Event event = events.findByIdForUpdate(id).orElseThrow(EventService::notFound);
+		checkCanManage(userId, event);
 		if (event.hasEnded(now)) {
 			throw new ApiException(ErrorCode.EVENT_ENDED, "This event has already ended and can no longer be edited.");
 		}
@@ -248,23 +255,58 @@ public class EventService {
 		boolean startChanged = !request.startTime().equals(event.getStartTime());
 		checkTimes(request.startTime(), request.endTime(), startChanged ? now.plus(Event.EDIT_CUTOFF) : null,
 				NEW_START_TOO_SOON);
+		// Only a club event has a quota; an official campus event stays without a limit.
+		Integer capacity = (event.getClubId() == null) ? null : request.capacity();
+		if (capacity != null) {
+			long joined = participants.countByEventId(id);
+			if (capacity < joined) {
+				throw new ApiException(ErrorCode.VALIDATION_FAILED, "Please check the highlighted fields.",
+						Map.of("capacity", "The maximum number of participants cannot be lower than the number who "
+								+ "have already joined (" + joined + ")."));
+			}
+		}
 
 		event.update(request.title().trim(), request.description().trim(), request.location().trim(),
 				request.startTime(), request.endTime());
+		if (capacity != null) {
+			event.changeCapacity(capacity);
+		}
 		return detailOf(events.save(event), userId, now);
 	}
 
 	/**
 	 * COD-129 / US-24: a University Admin deletes an event; it no longer appears in the list or opens. Its
-	 * participations go with it (ON DELETE CASCADE in V6).
+	 * participations go with it (ON DELETE CASCADE in V6). COD-159 / US-28: a Club Manager deletes their own club's
+	 * events; deleting is how an event is cancelled, so it has no time limit (COD-136).
 	 *
-	 * @throws ApiException NOT_FOUND when there is no such event
+	 * @throws ApiException NOT_FOUND when there is no such event, FORBIDDEN when a Club Manager does not manage
+	 * the event's club (AC-04)
 	 */
 	@Transactional
-	@PreAuthorize("hasRole('UNIVERSITY_ADMIN')")
-	public void delete(long id) {
+	@PreAuthorize("hasAnyRole('UNIVERSITY_ADMIN', 'CLUB_MANAGER')")
+	public void delete(long userId, long id) {
 		Event event = events.findById(id).orElseThrow(EventService::notFound);
+		checkCanManage(userId, event);
 		events.delete(event);
+	}
+
+	/**
+	 * COD-159: University Admins manage every event (a Developer Admin too, COD-133); a Club Manager only the events
+	 * of the club they manage, so an official campus event or another club's event gets 403 (AC-04).
+	 */
+	private void checkCanManage(long userId, Event event) {
+		if (developerAdmins.isDeveloperAdmin(userId)) {
+			return;
+		}
+		User user = users.findById(userId).orElseThrow(Problems::unauthenticated);
+		if (user.getRole() == Role.UNIVERSITY_ADMIN) {
+			return;
+		}
+		boolean managesItsClub = event.getClubId() != null
+				&& clubs.findById(event.getClubId()).map((club) -> club.isManagedBy(userId)).orElse(false);
+		if (!managesItsClub) {
+			throw Problems.forbidden();
+		}
 	}
 
 	/**
