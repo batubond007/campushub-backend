@@ -60,6 +60,10 @@ public class Event {
 	@Column(name = "capacity")
 	private Integer capacity;
 
+	/** COD-160: how to reach the organizer; {@code null} when none was given. */
+	@Column(name = "contact_email", length = 254)
+	private String contactEmail;
+
 	protected Event() {
 	}
 
@@ -89,6 +93,11 @@ public class Event {
 	/** COD-17: how many places are left with this many participants; {@code null} when there is no limit. */
 	public Integer placesLeft(long participants) {
 		return (capacity == null) ? null : (int) Math.max(0, capacity - participants);
+	}
+
+	/** COD-160: sets or (with {@code null}) removes the contact e-mail. */
+	public void changeContactEmail(String contactEmail) {
+		this.contactEmail = contactEmail;
 	}
 
 	/** COD-159: a new quota for a club event (EventService keeps it at or above the students who have joined). */
@@ -162,6 +171,10 @@ public class Event {
 
 	public Long getClubId() {
 		return clubId;
+	}
+
+	public String getContactEmail() {
+		return contactEmail;
 	}
 
 	public Integer getCapacity() {
