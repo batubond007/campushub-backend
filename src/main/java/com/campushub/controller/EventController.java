@@ -24,6 +24,7 @@ import com.campushub.dto.CampusEvent;
 import com.campushub.dto.CreateEventRequest;
 import com.campushub.dto.EventDetail;
 import com.campushub.dto.PageResponse;
+import com.campushub.dto.UpdateEventRequest;
 import com.campushub.security.CurrentUser;
 import com.campushub.service.EventService;
 
@@ -102,20 +103,24 @@ public class EventController {
 	}
 
 	/**
-	 * COD-129 / US-24: University Admins only (403 FORBIDDEN otherwise). Same body and field rules as create.
+	 * COD-129 / US-24: University Admins, and COD-159 / US-28: Club Managers for their own club's events (403
+	 * FORBIDDEN otherwise). Same body and field rules as create, plus an optional {@code capacity} for club events.
 	 * Errors: 404 NOT_FOUND, 409 EVENT_ENDED when the event is already over, VALIDATION_FAILED with fieldErrors.
 	 */
 	@PutMapping("/{id}")
 	public EventDetail update(@AuthenticationPrincipal Jwt jwt, @PathVariable String id,
-			@Valid @RequestBody CreateEventRequest request) {
+			@Valid @RequestBody UpdateEventRequest request) {
 		return events.update(CurrentUser.id(jwt), eventId(id), request);
 	}
 
-	/** COD-129 / US-24: University Admins only (403 FORBIDDEN otherwise). 204 No Content; 404 NOT_FOUND. */
+	/**
+	 * COD-129 / US-24: University Admins, and COD-159 / US-28: Club Managers for their own club's events (403
+	 * FORBIDDEN otherwise). 204 No Content; 404 NOT_FOUND.
+	 */
 	@DeleteMapping("/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	public void delete(@PathVariable String id) {
-		events.delete(eventId(id));
+	public void delete(@AuthenticationPrincipal Jwt jwt, @PathVariable String id) {
+		events.delete(CurrentUser.id(jwt), eventId(id));
 	}
 
 	/** A non-numeric id ({@code /api/events/abc}) cannot exist, so it is a 404, not a 400. */
