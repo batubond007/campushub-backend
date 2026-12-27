@@ -87,6 +87,12 @@ public class ClubService {
 		return clubs.findByManagerIdOrderByNameAsc(userId).stream().map(ClubSummary::of).toList();
 	}
 
+	/** COD-158 / US-27: the clubs the signed-in user has joined, A to Z ("My clubs"; empty when there are none). */
+	@Transactional(readOnly = true)
+	public List<ClubSummary> joinedBy(long userId) {
+		return clubs.findJoinedBy(userId).stream().map(ClubSummary::of).toList();
+	}
+
 	/**
 	 * COD-119 / US-23: a University Admin creates a club and assigns a registered, verified student as its Club
 	 * Manager; the student's role becomes CLUB_MANAGER (it shows in their next access token, at the latest after
