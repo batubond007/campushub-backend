@@ -27,7 +27,7 @@ public record CreateClubEventRequest(
 		@Min(value = 1, message = "Maximum number of participants must be at least 1.")
 		@Max(value = CreateClubEventRequest.MAX_CAPACITY,
 				message = "Maximum number of participants can be at most 10000.") Integer capacity,
-		@Email(regexp = "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", message = "Please enter a valid e-mail address.")
+		@Email(regexp = "^$|^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", message = "Please enter a valid e-mail address.")
 		@Size(max = 254, message = "Contact e-mail can be at most 254 characters.") String contactEmail) {
 
 	public static final int MAX_CAPACITY = 10_000;
