@@ -6,6 +6,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import com.campushub.model.Club;
 
@@ -24,5 +26,11 @@ public interface ClubRepository extends JpaRepository<Club, Long> {
 	/** The clubs this user manages, A to Z (one today, but the profile is ready for more). */
 	@EntityGraph(attributePaths = "manager")
 	List<Club> findByManagerIdOrderByNameAsc(Long managerId);
+
+	/** COD-158 / US-27: the clubs this user has joined, A to Z; the manager is loaded too, like in the list. */
+	@EntityGraph(attributePaths = "manager")
+	@Query("select c from Club c where exists "
+			+ "(select m from ClubMember m where m.clubId = c.id and m.userId = :userId) order by c.name")
+	List<Club> findJoinedBy(@Param("userId") Long userId);
 
 }

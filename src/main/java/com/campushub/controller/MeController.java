@@ -47,4 +47,10 @@ public class MeController {
 		return clubs.managedBy(CurrentUser.id(jwt));
 	}
 
+	/** COD-158 / US-27: the clubs the signed-in user has joined, A to Z ("My clubs"); an empty list when none. */
+	@GetMapping("/api/me/joined-clubs")
+	public List<ClubSummary> joinedClubs(@AuthenticationPrincipal Jwt jwt) {
+		return clubs.joinedBy(CurrentUser.id(jwt));
+	}
+
 }
