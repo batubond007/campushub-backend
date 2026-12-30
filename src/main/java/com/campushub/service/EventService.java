@@ -195,10 +195,10 @@ public class EventService {
 		checkTimes(request.startTime(), request.endTime(), now, START_IN_FUTURE);
 
 		User organizer = users.findById(userId).orElseThrow(Problems::unauthenticated);
-		Event event = events.save(new Event(request.title().trim(), request.description().trim(),
-				request.location().trim(), request.startTime(), request.endTime(), organizer.getFullName(), true,
-				organizer.getId(), now));
-		return CampusEvent.of(event, false);
+		Event event = new Event(request.title().trim(), request.description().trim(), request.location().trim(),
+				request.startTime(), request.endTime(), organizer.getFullName(), true, organizer.getId(), now);
+		event.changeContactEmail(contactEmail(request.contactEmail()));
+		return CampusEvent.of(events.save(event), false);
 	}
 
 	/**
@@ -219,9 +219,10 @@ public class EventService {
 		}
 		checkTimes(request.startTime(), request.endTime(), now, START_IN_FUTURE);
 
-		Event event = events.save(Event.forClub(club, request.title().trim(), request.description().trim(),
-				request.location().trim(), request.startTime(), request.endTime(), request.capacity(), userId, now));
-		return detailOf(event, userId, now);
+		Event event = Event.forClub(club, request.title().trim(), request.description().trim(),
+				request.location().trim(), request.startTime(), request.endTime(), request.capacity(), userId, now);
+		event.changeContactEmail(contactEmail(request.contactEmail()));
+		return detailOf(events.save(event), userId, now);
 	}
 
 	/**
@@ -268,6 +269,7 @@ public class EventService {
 
 		event.update(request.title().trim(), request.description().trim(), request.location().trim(),
 				request.startTime(), request.endTime());
+		event.changeContactEmail(contactEmail(request.contactEmail()));
 		if (capacity != null) {
 			event.changeCapacity(capacity);
 		}
@@ -307,6 +309,11 @@ public class EventService {
 		if (!managesItsClub) {
 			throw Problems.forbidden();
 		}
+	}
+
+	/** COD-160: the contact e-mail as stored: trimmed, or {@code null} when it was left out or blank. */
+	private static String contactEmail(String value) {
+		return (value == null || value.isBlank()) ? null : value.trim();
 	}
 
 	/**
