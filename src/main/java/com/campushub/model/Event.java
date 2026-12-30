@@ -91,6 +91,11 @@ public class Event {
 		return (capacity == null) ? null : (int) Math.max(0, capacity - participants);
 	}
 
+	/** COD-159: a new quota for a club event (EventService keeps it at or above the students who have joined). */
+	public void changeCapacity(int capacity) {
+		this.capacity = capacity;
+	}
+
 	/** COD-129: replaces the editable fields; the organizer, the creator and createdAt stay the same. */
 	public void update(String title, String description, String location, Instant startTime, Instant endTime) {
 		this.title = title;
